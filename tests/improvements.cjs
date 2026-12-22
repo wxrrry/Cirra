@@ -30,9 +30,9 @@ fs.writeFileSync(
   }),
 );
 
-// Fake Chromium profile with History SQLite + CSV passwords
+// Fake Chromium profile with History SQLite, Top Sites SQLite, Sessions/Tabs_* + CSV passwords
 const mockChrome = path.join(profile, 'mock-chrome');
-fs.mkdirSync(mockChrome, { recursive: true });
+fs.mkdirSync(path.join(mockChrome, 'Sessions'), { recursive: true });
 fs.writeFileSync(path.join(mockChrome, 'Preferences'), JSON.stringify({}));
 const histDb = new DatabaseSync(path.join(mockChrome, 'History'));
 histDb.exec('CREATE TABLE urls (url TEXT, title TEXT, last_visit_time INTEGER)');
@@ -40,6 +40,18 @@ histDb
   .prepare('INSERT INTO urls (url, title, last_visit_time) VALUES (?, ?, ?)')
   .run('https://example.org/history-item', 'Imported History Page', 13410000000000000);
 histDb.close();
+
+const topDb = new DatabaseSync(path.join(mockChrome, 'Top Sites'));
+topDb.exec('CREATE TABLE top_sites (url TEXT, url_rank INTEGER, title TEXT)');
+topDb
+  .prepare('INSERT INTO top_sites (url, url_rank, title) VALUES (?, ?, ?)')
+  .run('https://example.net/top', 0, 'Top Site Example');
+topDb.close();
+
+fs.writeFileSync(
+  path.join(mockChrome, 'Sessions', 'Tabs_12345'),
+  Buffer.from('SNSS\x01\x00\x00\x00https://example.com/open-tab\x00https://example.com/logo.png\x00', 'latin1'),
+);
 
 const csvFile = path.join(profile, 'passwords.csv');
 fs.writeFileSync(
@@ -134,15 +146,36 @@ let app;
 
   const inspected = await p.evaluate(() => window.cirra.call('system', 'inspect', 'manual'));
   assert.equal(inspected.historyCount, 1, 'Expected 1 Chromium history entry');
+  assert.equal(inspected.topSitesCount, 1, 'Expected 1 Chromium top site');
+  assert.equal(inspected.tabsCount, 1, 'Expected 1 Chromium open tab (static .png filtered)');
   const imported = await p.evaluate(() =>
-    window.cirra.call('system', 'import', { bookmarks: false, history: true, settings: false, extensions: [] }),
+    window.cirra.call('system', 'import', {
+      bookmarks: false,
+      history: true,
+      topSites: true,
+      tabs: true,
+      settings: false,
+      extensions: [],
+    }),
   );
   assert.equal(imported.history.length, 1);
   assert.equal(imported.history[0].url, 'https://example.org/history-item');
+  assert.equal(imported.topSites.length, 1);
+  assert.equal(imported.topSites[0].url, 'https://example.net/top');
+  assert.equal(imported.tabs.length, 1);
+  assert.equal(imported.tabs[0].url, 'https://example.com/open-tab');
   const csvRes = await p.evaluate(() => window.cirra.call('credential', 'importCsv'));
   assert.equal(csvRes.imported, 1, 'Expected 1 password imported from CSV');
   assert.equal(csvRes.vault[0].name, 'alice@example.com');
-  console.log('PASS Chromium History SQLite import & passwords CSV import');
+  const dropRes = await p.evaluate(() =>
+    window.cirra.call(
+      'credential',
+      'importCsv',
+      'url,username,password\nhttps://drop.example.com/,bob@drop.com,dragpass\n',
+    ),
+  );
+  assert.equal(dropRes.imported, 1, 'Expected 1 password imported from dropped CSV text');
+  console.log('PASS Chromium History, Top Sites, Open Tabs & CSV drag-and-drop password import');
 
   // 8. Verify redesigned extension card, icon, description, version, pin, and popup window
   await app.evaluate(({ dialog }, dir) => {

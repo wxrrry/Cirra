@@ -1407,3 +1407,21 @@ h3 {
   background: #ffffff10;
   color: var(--sub);
 }
+
+/* CSV passwords drag-and-drop zone */
+.dropzone {
+  border: 1.5px dashed #ffffff35;
+  border-radius: 14px;
+  padding: 14px 12px;
+  text-align: center;
+  background: #ffffff06;
+  cursor: pointer;
+  transition:
+    border-color var(--speed),
+    background var(--speed);
+}
+.dropzone:hover,
+.dropzone.dropping {
+  border-color: var(--accent);
+  background: #d7c9a618;
+}

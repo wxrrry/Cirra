@@ -245,7 +245,7 @@ export function Home() {
             {tr('home.atmospheric')}
             <small>
               <i className="dot" />
-              {allThemes()[s.theme]} v1.3
+              {allThemes()[s.theme]} v1.4
             </small>
           </div>
         </button>

@@ -1,5 +1,12 @@
 # Changes / Изменения
 
+## 1.4.0
+
+- Automatic 1-click import of Chromium **open tabs** (`Sessions/Tabs_*` / `Session_*`) and **Top Sites** shortcuts for the Home page alongside bookmarks, history, extensions, and settings.
+- Interactive **drag-and-drop CSV zone** for importing passwords into the encrypted Vault, plus a 1-click button to copy `chrome://password-manager/settings` for quick export.
+
+Автоматический перенос **открытых вкладок** (`Sessions/Tabs_*` / `Session_*`) и **частых сайтов (`Top Sites`)** на главную в 1 клик вместе с закладками, историей, расширениями и настройками. Интерактивная **drag-and-drop зона** для импорта паролей из CSV в зашифрованное хранилище и кнопка копирования `chrome://password-manager/settings` для быстрого экспорта.
+
 ## 1.3.0
 
 - Full Russian and English UI localization (`src/i18n.ts`) automatically following the OS language (`ru-RU` switches the entire interface, sidebar, toolbar, Home, Settings, Extensions, Import, Weather, and prompts to Russian).

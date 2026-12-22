@@ -467,15 +467,22 @@ function parseCsvRows(text) {
   return rows;
 }
 
-async function importPasswordsCsv(ctx) {
+async function importPasswordsCsv(ctx, rawCsvText) {
   if (ctx.private || !(await safeStorage.isAsyncEncryptionAvailable())) throw Error('Unavailable');
-  const { filePaths } = await dialog.showOpenDialog(ctx.win, {
-    filters: [{ name: 'Passwords CSV', extensions: ['csv'] }],
-    properties: ['openFile'],
-  });
-  if (!filePaths.length) return null;
-  if (fs.statSync(filePaths[0]).size > 8 * 1024 * 1024) throw Error('File too large');
-  const rows = parseCsvRows(fs.readFileSync(filePaths[0], 'utf8'));
+  let content = '';
+  if (typeof rawCsvText === 'string') {
+    if (Buffer.byteLength(rawCsvText, 'utf8') > 8 * 1024 * 1024) throw Error('File too large');
+    content = rawCsvText;
+  } else {
+    const { filePaths } = await dialog.showOpenDialog(ctx.win, {
+      filters: [{ name: 'Passwords CSV', extensions: ['csv'] }],
+      properties: ['openFile'],
+    });
+    if (!filePaths.length) return null;
+    if (fs.statSync(filePaths[0]).size > 8 * 1024 * 1024) throw Error('File too large');
+    content = fs.readFileSync(filePaths[0], 'utf8');
+  }
+  const rows = parseCsvRows(content);
   if (rows.length < 2) return { imported: 0, skipped: 0, vault: ctx.vault };
   const headers = rows[0].map((h) => h.trim().toLowerCase());
   const col = (...names) => headers.findIndex((h) => names.includes(h));
@@ -512,7 +519,7 @@ async function importPasswordsCsv(ctx) {
 }
 
 async function credential(ctx, cmd, arg) {
-  if (cmd === 'importCsv') return importPasswordsCsv(ctx);
+  if (cmd === 'importCsv') return importPasswordsCsv(ctx, arg);
   if (ctx.private || !(await safeStorage.isAsyncEncryptionAvailable())) throw Error('Unavailable');
   if (cmd === 'copy') {
     const ciphertext = await call('vault', { action: 'copy', id: arg });

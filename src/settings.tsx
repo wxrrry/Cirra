@@ -123,7 +123,7 @@ export function Preferences() {
               <Jump to="Import" label={tr('set.importBrowser')} />
               <button className="entry" disabled={checking} onClick={checkForUpdates}>
                 {checking ? tr('set.checkingUpdates') : tr('set.checkUpdates')}
-                <small>v1.3.0</small>
+                <small>v1.4.0</small>
               </button>
             </>
           )}
@@ -151,7 +151,7 @@ export function Preferences() {
           <Checkbox name="h12" label={tr('set.h12')} />
           <Jump to="Spaces" label={tr('sec.Spaces')} />
           <p>
-            Cirra 1.3 · {ui.private ? tr('nav.private') : current().name}
+            Cirra 1.4 · {ui.private ? tr('nav.private') : current().name}
           </p>
         </>
       ) : page === 'Appearance' ? (

@@ -76,6 +76,119 @@ function countChromiumHistory(profileDir) {
   }
 }
 
+function readChromiumTopSites(profileDir, limit = 12) {
+  if (!profileDir) return [];
+  const src = path.join(profileDir, 'Top Sites');
+  if (!fs.existsSync(src)) return [];
+  let tmp;
+  let db;
+  try {
+    const { DatabaseSync } = require('node:sqlite');
+    tmp = path.join(os.tmpdir(), `cirra-top-${process.pid}-${Date.now()}.sqlite`);
+    fs.copyFileSync(src, tmp);
+    db = new DatabaseSync(tmp, { readOnly: true });
+    const rows = db
+      .prepare("SELECT url, title FROM top_sites WHERE url LIKE 'http%' ORDER BY url_rank ASC LIMIT ?")
+      .all(limit * 2);
+    const seen = new Set();
+    const out = [];
+    for (const r of rows) {
+      if (typeof r.url !== 'string' || !/^https?:\/\//i.test(r.url)) continue;
+      if (seen.has(r.url)) continue;
+      seen.add(r.url);
+      let name = String(r.title || '').trim();
+      if (!name) {
+        try {
+          name = new URL(r.url).hostname.replace(/^www\./, '');
+        } catch {
+          name = r.url;
+        }
+      }
+      out.push({ name: name.slice(0, 80), url: r.url });
+      if (out.length >= limit) break;
+    }
+    return out;
+  } catch {
+    return [];
+  } finally {
+    try {
+      db?.close();
+    } catch {}
+    if (tmp) {
+      try {
+        fs.rmSync(tmp, { force: true });
+      } catch {}
+    }
+  }
+}
+
+function countChromiumTopSites(profileDir) {
+  return readChromiumTopSites(profileDir, 12).length;
+}
+
+const STATIC_EXT_RE = /\.(png|jpe?g|gif|webp|svg|ico|css|js|mjs|woff2?|ttf|otf|map|json|xml)(\?|$)/i;
+
+function readChromiumOpenTabs(profileDir, limit = 25) {
+  if (!profileDir) return [];
+  const candidates = [];
+  const sessionsDir = path.join(profileDir, 'Sessions');
+  if (fs.existsSync(sessionsDir)) {
+    try {
+      const files = fs
+        .readdirSync(sessionsDir)
+        .filter((n) => /^(Tabs|Session)_/.test(n))
+        .map((n) => {
+          const full = path.join(sessionsDir, n);
+          return { full, name: n, mtime: fs.statSync(full).mtimeMs };
+        })
+        .sort((a, b) => {
+          // Prefer Tabs_* then newest
+          const ta = a.name.startsWith('Tabs_') ? 0 : 1;
+          const tb = b.name.startsWith('Tabs_') ? 0 : 1;
+          if (ta !== tb) return ta - tb;
+          return b.mtime - a.mtime;
+        });
+      for (const f of files.slice(0, 2)) candidates.push(f.full);
+    } catch {}
+  }
+  for (const legacy of ['Current Tabs', 'Current Session']) {
+    const p = path.join(profileDir, legacy);
+    if (fs.existsSync(p)) candidates.push(p);
+  }
+  const seen = new Set();
+  const out = [];
+  for (const file of candidates) {
+    try {
+      const stat = fs.statSync(file);
+      if (!stat.isFile() || stat.size === 0 || stat.size > 16 * 1024 * 1024) continue;
+      const text = fs.readFileSync(file).toString('latin1');
+      const matches = text.match(/https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]{4,512}/g) || [];
+      for (let i = matches.length - 1; i >= 0; i--) {
+        const raw = matches[i].replace(/[.,;'">)]+$/, '');
+        if (STATIC_EXT_RE.test(raw)) continue;
+        let parsed;
+        try {
+          parsed = new URL(raw);
+        } catch {
+          continue;
+        }
+        if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password) continue;
+        if (!parsed.hostname.includes('.') && parsed.hostname !== 'localhost') continue;
+        const href = parsed.href;
+        if (seen.has(href)) continue;
+        seen.add(href);
+        out.push({
+          name: parsed.hostname.replace(/^www\./, '').slice(0, 80),
+          url: href,
+        });
+        if (out.length >= limit) return out;
+      }
+      if (out.length > 0) return out;
+    } catch {}
+  }
+  return out;
+}
+
 let worker;
 
 function getNativeExe() {
@@ -206,12 +319,16 @@ async function system(ctx, cmd, arg) {
     return {
       ...info,
       historyCount: resolvedDir ? countChromiumHistory(resolvedDir) : 0,
+      topSitesCount: resolvedDir ? countChromiumTopSites(resolvedDir) : 0,
+      tabsCount: resolvedDir ? readChromiumOpenTabs(resolvedDir, 25).length : 0,
     };
   }
   if (cmd === 'import') {
     const sid = ctx.state.active;
     const data = await call('import', arg);
     const history = arg?.history ? readChromiumHistory(ctx.lastInspectDir, 400) : [];
+    const topSites = arg?.topSites ? readChromiumTopSites(ctx.lastInspectDir, 12) : [];
+    const tabs = arg?.tabs ? readChromiumOpenTabs(ctx.lastInspectDir, 25) : [];
     const services = require('./services.cjs');
     const loaded = [];
     let confirmed = false;
@@ -257,6 +374,8 @@ async function system(ctx, cmd, arg) {
       settings: data.settings,
       links: data.links,
       history,
+      topSites,
+      tabs,
       loaded,
       failed: data.failed,
       extensions: ctx.extensions,

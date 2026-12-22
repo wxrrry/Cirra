@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api, ui, state, current, id, toast, web, update } from './store';
-import { FolderOpen, ArrowUpRight, KeyRound } from 'lucide-react';
+import { FolderOpen, ArrowUpRight, KeyRound, Copy } from 'lucide-react';
 import { t as tr } from './i18n';
 const message = (err: unknown) => String(err).split('Error: ').pop() || 'Operation failed';
 export function Windows() {
@@ -35,10 +35,13 @@ export function Transfer() {
   const [sources, list] = useState<string[]>([]),
     [info, set] = useState<any>(),
     [busy, wait] = useState(false),
+    [dropping, setDropping] = useState(false),
     [summary, status] = useState(''),
     [opts, choose] = useState({
       bookmarks: true,
       history: true,
+      tabs: true,
+      topSites: true,
       settings: false,
       extensions: [] as string[],
     });
@@ -57,6 +60,8 @@ export function Transfer() {
         choose({
           bookmarks: !!v.count,
           history: !!v.historyCount,
+          tabs: !!v.tabsCount,
+          topSites: !!v.topSitesCount,
           settings: false,
           extensions: [],
         });
@@ -67,11 +72,14 @@ export function Transfer() {
       wait(false);
     }
   }
-  async function importCsv() {
+  async function importCsv(rawText?: string) {
     wait(true);
     status('');
     try {
-      const res = await api('credential', 'importCsv');
+      const res =
+        typeof rawText === 'string'
+          ? await api('credential', 'importCsv', rawText)
+          : await api('credential', 'importCsv');
       if (!res) return;
       ui.vault = res.vault;
       state.hasImported = true;
@@ -88,6 +96,28 @@ export function Transfer() {
       wait(false);
     }
   }
+  async function handleCsvDrop(e: React.DragEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    setDropping(false);
+    if (busy) return;
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      await importCsv(text);
+    } catch (err) {
+      status(tr('imp.csvErr') + ' ' + message(err));
+    }
+  }
+  async function copyChromeUrl() {
+    try {
+      await navigator.clipboard.writeText('chrome://password-manager/settings');
+      toast(tr('imp.copiedChromeUrl'));
+    } catch {
+      toast('chrome://password-manager/settings');
+    }
+  }
   async function run() {
     const s = current();
     wait(true);
@@ -101,6 +131,26 @@ export function Transfer() {
           s.library.push({ ...item, url, id: id(), category: 'Bookmarks', time: Date.now() });
           urls.add(url);
           n++;
+        }
+      }
+      const tabUrls = new Set(s.tabs.map((t) => t.url).filter(Boolean));
+      let tn = 0;
+      for (const item of result.tabs || []) {
+        const url = web(item.url);
+        if (url && !tabUrls.has(url)) {
+          s.tabs.push({ id: id(), name: item.name, url });
+          tabUrls.add(url);
+          tn++;
+        }
+      }
+      const linkUrls = new Set(s.links.map((l) => l.url));
+      let tsn = 0;
+      for (const item of result.topSites || []) {
+        const url = web(item.url);
+        if (url && !linkUrls.has(url)) {
+          s.links.push({ id: id(), name: item.name, url });
+          linkUrls.add(url);
+          tsn++;
         }
       }
       const histUrls = new Set(s.history.map((h) => h.url));
@@ -126,6 +176,8 @@ export function Transfer() {
       status(
         tr('imp.summary', {
           b: n,
+          t: tn,
+          ts: tsn,
           h: hn,
           s: Object.keys(settings).length,
           e: result.loaded.length,
@@ -149,9 +201,34 @@ export function Transfer() {
           <strong>{tr('imp.csvTitle')}</strong>
         </div>
         <small>{tr('imp.csvDesc')}</small>
-        <button className="chip" disabled={busy} onClick={importCsv}>
-          {tr('imp.csvBtn')}
-        </button>
+        <div
+          className={'dropzone' + (dropping ? ' dropping' : '')}
+          onDragEnter={(e) => {
+            e.preventDefault();
+            setDropping(true);
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!dropping) setDropping(true);
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            setDropping(false);
+          }}
+          onDrop={handleCsvDrop}
+          onClick={() => importCsv()}
+        >
+          <small>{dropping ? tr('imp.csvDropActive') : tr('imp.csvDrop')}</small>
+        </div>
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          <button className="chip" disabled={busy} onClick={() => importCsv()}>
+            {tr('imp.csvBtn')}
+          </button>
+          <button className="chip" type="button" onClick={copyChromeUrl}>
+            <Copy size={13} />
+            {tr('imp.copyChromeUrl')}
+          </button>
+        </div>
       </div>
       {!info ? (
         <>
@@ -179,6 +256,24 @@ export function Transfer() {
               disabled={!info.count}
               checked={opts.bookmarks}
               onChange={() => choose({ ...opts, bookmarks: !opts.bookmarks })}
+            />
+          </label>
+          <label className="entry">
+            {tr('imp.tabs', { n: info.tabsCount || 0 })}
+            <input
+              type="checkbox"
+              disabled={!info.tabsCount}
+              checked={opts.tabs}
+              onChange={() => choose({ ...opts, tabs: !opts.tabs })}
+            />
+          </label>
+          <label className="entry">
+            {tr('imp.topSites', { n: info.topSitesCount || 0 })}
+            <input
+              type="checkbox"
+              disabled={!info.topSitesCount}
+              checked={opts.topSites}
+              onChange={() => choose({ ...opts, topSites: !opts.topSites })}
             />
           </label>
           <label className="entry">
@@ -245,7 +340,15 @@ export function Transfer() {
           <button
             className="primary"
             disabled={
-              busy || !(opts.bookmarks || opts.history || opts.settings || opts.extensions.length)
+              busy ||
+              !(
+                opts.bookmarks ||
+                opts.tabs ||
+                opts.topSites ||
+                opts.history ||
+                opts.settings ||
+                opts.extensions.length
+              )
             }
             onClick={run}
           >
