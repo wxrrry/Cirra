@@ -135,7 +135,7 @@ export const state = {
   font: 'Inter Variable',
   compact: false,
   opacity: 100,
-  restore: true,
+  restore: true,startupPages:[] as string[],
   homepage: '',
   keepHistory: true,
   analytics: true,

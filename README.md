@@ -32,7 +32,7 @@ This is an unsigned preview without automatic updates or an independent security
 | History, downloads, library and local activity | Sidebar |
 | Site permissions, private windows and manually saved passwords | Vault |
 
-Import reads compatible Chromium profiles. Each extension requires approval. Extension API support is partial. Passwords, cookies, signed-in sessions and extension data stay in the original browser. Firefox and Safari bookmarks can be imported from HTML.
+[Move from Edge or another Chromium browser](docs/migration.md) with a category preview, a duplicate report and per-setting controls. Import passwords from CSV and compatible appearance cookies separately. Sign in again on websites. Firefox and Safari bookmarks can be imported from HTML.
 
 <details>
 <summary>Developer mark and startup sequence</summary>

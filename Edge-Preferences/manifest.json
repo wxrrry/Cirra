@@ -1,0 +1,8 @@
+{
+ "manifest_version":3,
+ "name":"Cirra · Site appearance",
+ "description":"Save theme and language preferences for the current site to a local file.",
+ "version":"1.0.0",
+ "permissions":["activeTab","scripting"],
+ "action":{"default_popup":"popup.html"}
+}

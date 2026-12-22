@@ -702,9 +702,7 @@ async function start() {
   }
   if (!state.restore)
     for (const s of state.spaces) {
-      let t = blank(state.homepage);
-      s.tabs = [t];
-      s.current = t.id;
+      const pages=s===current()&&state.startupPages?.length?state.startupPages:[state.homepage];s.tabs=pages.map(u=>blank(u));s.current=s.tabs[0].id;
     }
   if (ui.private) {
     state.analytics = false;

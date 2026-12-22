@@ -49,8 +49,8 @@ topDb
 topDb.close();
 
 fs.writeFileSync(
-  path.join(mockChrome, 'Sessions', 'Tabs_12345'),
-  Buffer.from('SNSS\x01\x00\x00\x00https://example.com/open-tab\x00https://example.com/logo.png\x00', 'latin1'),
+  path.join(mockChrome, 'Sessions', 'Session_12345'),
+  require('./session-fixture.cjs')(),
 );
 
 const csvFile = path.join(profile, 'passwords.csv');
@@ -160,9 +160,9 @@ let app;
   const inspected = await p.evaluate(() => window.cirra.call('system', 'inspect', 'manual'));
   assert.equal(inspected.historyCount, 1, 'Expected 1 Chromium history entry');
   assert.equal(inspected.topSitesCount, 1, 'Expected 1 Chromium top site');
-  assert.equal(inspected.tabsCount, 1, 'Expected 1 Chromium open tab (static .png filtered)');
-  const imported = await p.evaluate(() =>
-    window.cirra.call('system', 'import', {
+  assert.equal(inspected.tabsCount, 1, 'Expected 1 Chromium open tab (closed and internal tabs excluded)');
+  const imported = await p.evaluate((token) =>
+    window.cirra.call('system', 'import', {token,
       bookmarks: false,
       history: true,
       topSites: true,
@@ -170,7 +170,7 @@ let app;
       settings: false,
       extensions: [],
     }),
-  );
+  inspected.token);
   assert.equal(imported.history.length, 1);
   assert.equal(imported.history[0].url, 'https://example.org/history-item');
   assert.equal(imported.topSites.length, 1);

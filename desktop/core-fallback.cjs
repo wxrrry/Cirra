@@ -239,8 +239,8 @@ function readBookmarks(dir) {
   function walk(node, group) {
     if (!node || typeof node !== 'object') return;
     if (typeof node.url === 'string' && isHttpUrl(node.url)) {
-      if (!seen.has(node.url)) {
-        seen.add(node.url);
+      const key=JSON.stringify([group,node.url]);if (!seen.has(key)) {
+        seen.add(key);
         out.push({ url: node.url, group, name: typeof node.name === 'string' ? node.name : node.url });
       }
     } else if (Array.isArray(node.children)) {
@@ -283,7 +283,7 @@ function readSettings(dir) {
     'search.brave.com': 'Brave',
     'yandex.ru': 'Yandex',
   };
-  if (map[engine]) result.engine = map[engine];
+  if (Object.hasOwn(map,engine)) result.engine = map[engine];
   return result;
 }
 

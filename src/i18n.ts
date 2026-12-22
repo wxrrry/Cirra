@@ -200,6 +200,7 @@ const ru: Record<string, string> = {
   'ext.loadErr': 'Не удалось загрузить расширение.',
 
   // Import / Transfer
+  'imp.startupPages':'Страницы при запуске',
   'imp.intro': 'Импорт в «{space}». Настройки применяются ко всем пространствам. Cookies и активные сессии остаются в исходном браузере.',
   'imp.chooseFolder': 'Выбрать папку профиля',
   'imp.chooseOther': 'Выбрать другой профиль',
@@ -220,7 +221,7 @@ const ru: Record<string, string> = {
   'imp.csvDropActive': 'Отпустите файл для импорта паролей',
   'imp.copyChromeUrl': 'Скопировать chrome://password-manager/settings',
   'imp.copiedChromeUrl': 'Скопировано — вставьте в адресную строку Chrome/Edge/Brave и нажмите «Экспорт паролей»',
-  'imp.csvDone': 'Импортировано паролей: {n} (пропущено дубликатов: {skip})',
+  'imp.csvDone': 'Импортировано паролей: {n} (пропущено: {skip})',
   'imp.csvEmpty': 'В файле не найдено подходящих паролей.',
   'imp.csvErr': 'Не удалось импортировать пароли из CSV.',
   'imp.summary': 'Закладок: {b} · вкладок: {t} · частых сайтов: {ts} · истории: {h} · настроек: {s} · расширений: {e}.',
@@ -658,6 +659,7 @@ const en: Record<string, string> = {
   'ext.trustNote': 'Only load trusted folders. Chromium extension support is partial. Extensions can read or change sites covered by their permissions.',
   'ext.loadErr': 'This extension could not be loaded.',
 
+  'imp.startupPages':'Startup pages',
   'imp.intro': 'Import into {space}. Preferences apply to all Spaces. Cookies and live sessions stay in the original browser.',
   'imp.chooseFolder': 'Choose profile folder',
   'imp.chooseOther': 'Choose another profile',
@@ -678,7 +680,7 @@ const en: Record<string, string> = {
   'imp.csvDropActive': 'Drop CSV file to import passwords',
   'imp.copyChromeUrl': 'Copy chrome://password-manager/settings',
   'imp.copiedChromeUrl': 'Copied — paste into Chrome/Edge/Brave address bar and click Export passwords',
-  'imp.csvDone': 'Imported {n} passwords ({skip} duplicates skipped)',
+  'imp.csvDone': 'Imported {n} passwords ({skip} skipped)',
   'imp.csvEmpty': 'No valid passwords found in that CSV file.',
   'imp.csvErr': 'Could not import passwords from CSV.',
   'imp.summary': '{b} bookmarks · {t} tabs · {ts} top sites · {h} history · {s} preferences · {e} extensions loaded.',

@@ -263,7 +263,7 @@ export function Preferences() {
             </>
           )}
           <Checkbox name="restore" label={tr('set.restore')} />
-          <h3>{tr('set.homepage')}</h3>
+          {state.startupPages?.length>0&&<details><summary>{tr('imp.startupPages')} · {state.startupPages.length}</summary>{state.startupPages.map(u=><div key={u} className="entry"><span title={u} className="cut">{u}</span><button className="chip" onClick={()=>{state.startupPages=state.startupPages.filter(v=>v!==u);update()}}>×</button></div>)}</details>}<h3>{tr('set.homepage')}</h3>
           <AddressSetting />
           <Checkbox name="followSystem" label={tr('set.followSystem')} />
           <Choice

@@ -2,6 +2,8 @@
 
 ## English
 
+[Edge migration guide](docs/migration.md)
+
 **Move in.** In Settings → General → Import from another browser choose Chrome, Edge, Brave, Chromium, Opera, Opera GX, Vivaldi or Yandex Browser if detected. Alternatively, select a profile directory containing Preferences, Bookmarks or Extensions. Closing the source browser first helps ensure it has flushed recent changes. Review the counts and select the categories. New bookmark URLs are added to the current Space. Matching global preferences can replace homepage, language, startup behavior, search engine and download prompts. Search-provider recognition depends on what the source saved. Selected extensions are copied locally. Check every permission prompt. Imported code can access sites and receives no automatic updates. Incompatible, cancelled or unsupported items are reported. The source folder stays untouched. To import a bookmark HTML file choose Library → Import.
 
 **Make Cirra your default.** Place the extracted folder where you want to keep it. In the packaged app click Settings → General → Set as default browser in Windows. Choose Cirra in Windows Settings for HTTP and HTTPS. You can change these associations again in Windows. If you move the folder, register the new location. Local HTML file associations are outside this release.
@@ -13,6 +15,8 @@
 **Data.** The regular profile lives under `%APPDATA%\Cirra`. Preferences, links, history, usage, extension metadata and download records are readable to your Windows account. Vault uses Electron safeStorage for manually saved passwords. There is no autofill. Copy puts plaintext on the system clipboard. Private windows use fresh memory partitions. Downloads saved to disk and network activity remain outside that boundary. History and Insights are separate. Clear them independently. The date and web language control does not translate the English interface.
 
 ## Русский
+
+[Подробная инструкция по переезду из Edge](docs/migration.md)
 
 **Перенос данных.** Откройте Settings → General → Import from another browser. Выберите обнаруженный профиль Chrome, Edge, Brave, Chromium, Opera, Opera GX, Vivaldi или Яндекс Браузера. Можно вручную указать папку профиля с Preferences, Bookmarks или Extensions. Перед переносом лучше закрыть исходный браузер, чтобы он сохранил последние изменения. Новые адреса появятся в закладках текущего пространства. По выбору заменяются найденные общие параметры — домашняя страница, язык, восстановление вкладок, поисковик и запрос пути загрузки. Распознавание зависит от формата профиля. Расширения копируются локально и не обновляются автоматически. Проверьте разрешения каждого расширения. Пропущенные и несовместимые элементы отображаются в отчёте. Исходная папка остаётся без изменений. HTML-файл закладок можно загрузить через Library → Import.
 

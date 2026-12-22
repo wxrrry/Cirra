@@ -488,7 +488,7 @@ async function checkUpdate() {
 
 function parseCsvRows(text) {
   const src = String(text || '').replace(/^\uFEFF/, '');
-  const rows = [];
+  const delim=src.split(/\r?\n/,1)[0].includes(';')?';':',';const rows = [];
   let row = [];
   let field = '';
   let inQuotes = false;
@@ -507,7 +507,7 @@ function parseCsvRows(text) {
       }
     } else if (ch === '"') {
       inQuotes = true;
-    } else if (ch === ',') {
+    } else if (ch === delim) {
       row.push(field);
       field = '';
     } else if (ch === '\n' || ch === '\r') {
@@ -546,9 +546,9 @@ async function importPasswordsCsv(ctx, rawCsvText) {
   if (rows.length < 2) return { imported: 0, skipped: 0, vault: ctx.vault };
   const headers = rows[0].map((h) => h.trim().toLowerCase());
   const col = (...names) => headers.findIndex((h) => names.includes(h));
-  const iUrl = col('url', 'origin', 'website', 'uri', 'signon_realm');
-  const iUser = col('username', 'login', 'user', 'email');
-  const iPass = col('password', 'pass');
+  const iUrl = col('url', 'origin', 'website', 'uri','адрес','сайт','веб-сайт', 'signon_realm');
+  const iUser = col('username', 'login','имя пользователя','логин', 'user', 'email');
+  const iPass = col('password', 'pass','пароль');
   if (iUrl < 0 || iPass < 0) throw Error('Invalid passwords CSV header');
   const seen = new Set(ctx.vault.map((v) => `${v.url}|${v.name}`));
   let imported = 0;

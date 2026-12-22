@@ -1,5 +1,11 @@
 # Changes / Изменения
 
+## 2.1.0 · Переезд из Edge / Edge migration
+
+- Новый мастер с выбором профиля, категорий и отдельных параметров. Импортируются доступные ссылки из коллекций Edge, папки избранного, группы и закрепления вкладок, масштаб и выбранные правила сайтов. Повторный запуск пропускает совпадения. Пароли переносятся через CSV, тема и язык сайтов — через файл предпочтений. Активные сеансы, приватные данные расширений и локальные сохранения сайтов исключены.
+- The migration wizard previews profile data and individual settings, imports supported Edge collection links, favorite folders, grouped and pinned tabs, zoom and selected site rules, and skips duplicates. Use CSV for passwords and a preferences file for supported language and theme cookies. Live sessions, internal extension data and web app storage are excluded.
+- [Инструкция / Guide](docs/migration.md)
+
 ## 2.0.0
 
 - **100% Russian Localization**: translated every remaining panel (`Spaces`, `Appearance`, `Library`, `History`, `Downloads`, `Vault`, `Insights`, `Tabs`, `Brightness`, `Memory`, `Shortcuts`, `Notes`).

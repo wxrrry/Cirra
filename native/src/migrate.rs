@@ -73,7 +73,7 @@ fn url(s: &str) -> bool {
 fn bookmarks(p: &Path) -> Vec<Value> {
     fn walk(node: &Value, path: &str, out: &mut Vec<Value>, seen: &mut HashSet<String>) {
         if let Some(u) = node["url"].as_str().filter(|s| url(s)) {
-            if seen.insert(u.to_owned()) {
+            if seen.insert(format!("{path}\0{u}")) {
                 out.push(json!({"url":u,"group":path,"name":node["name"].as_str().unwrap_or(u)}))
             }
         } else if let Some(list) = node["children"].as_array() {

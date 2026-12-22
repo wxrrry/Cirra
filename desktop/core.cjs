@@ -1,194 +1,13 @@
 const { app, dialog, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
-const os = require('node:os');
+
 const path = require('node:path');
 const readline = require('node:readline');
 const fallback = require('./core-fallback.cjs');
 
-const WEBKIT_EPOCH_OFFSET_MS = 11644473600000;
-
-function readChromiumHistory(profileDir, limit = 400) {
-  if (!profileDir) return [];
-  const src = path.join(profileDir, 'History');
-  if (!fs.existsSync(src)) return [];
-  let tmp;
-  let db;
-  try {
-    const { DatabaseSync } = require('node:sqlite');
-    tmp = path.join(os.tmpdir(), `cirra-hist-${process.pid}-${Date.now()}.sqlite`);
-    fs.copyFileSync(src, tmp);
-    db = new DatabaseSync(tmp, { readOnly: true });
-    const rows = db
-      .prepare(
-        "SELECT url, title, CAST(last_visit_time / 1000 AS INTEGER) AS visit_ms FROM urls WHERE url LIKE 'http%' ORDER BY last_visit_time DESC LIMIT ?",
-      )
-      .all(limit);
-    return rows
-      .filter((r) => typeof r.url === 'string' && /^https?:\/\//i.test(r.url))
-      .map((r) => {
-        const rawMs = Number(r.visit_ms || 0);
-        const ms = rawMs > 0 ? Math.floor(rawMs - WEBKIT_EPOCH_OFFSET_MS) : Date.now();
-        return {
-          name: String(r.title || r.url).slice(0, 320),
-          url: r.url,
-          time: ms > 0 ? ms : Date.now(),
-        };
-      });
-  } catch {
-    return [];
-  } finally {
-    try {
-      db?.close();
-    } catch {}
-    if (tmp) {
-      try {
-        fs.rmSync(tmp, { force: true });
-      } catch {}
-    }
-  }
-}
-
-function countChromiumHistory(profileDir) {
-  if (!profileDir) return 0;
-  const src = path.join(profileDir, 'History');
-  if (!fs.existsSync(src)) return 0;
-  let tmp;
-  let db;
-  try {
-    const { DatabaseSync } = require('node:sqlite');
-    tmp = path.join(os.tmpdir(), `cirra-histc-${process.pid}-${Date.now()}.sqlite`);
-    fs.copyFileSync(src, tmp);
-    db = new DatabaseSync(tmp, { readOnly: true });
-    const row = db.prepare("SELECT COUNT(*) AS n FROM urls WHERE url LIKE 'http%'").get();
-    return Number(row?.n || 0);
-  } catch {
-    return 0;
-  } finally {
-    try {
-      db?.close();
-    } catch {}
-    if (tmp) {
-      try {
-        fs.rmSync(tmp, { force: true });
-      } catch {}
-    }
-  }
-}
-
-function readChromiumTopSites(profileDir, limit = 12) {
-  if (!profileDir) return [];
-  const src = path.join(profileDir, 'Top Sites');
-  if (!fs.existsSync(src)) return [];
-  let tmp;
-  let db;
-  try {
-    const { DatabaseSync } = require('node:sqlite');
-    tmp = path.join(os.tmpdir(), `cirra-top-${process.pid}-${Date.now()}.sqlite`);
-    fs.copyFileSync(src, tmp);
-    db = new DatabaseSync(tmp, { readOnly: true });
-    const rows = db
-      .prepare("SELECT url, title FROM top_sites WHERE url LIKE 'http%' ORDER BY url_rank ASC LIMIT ?")
-      .all(limit * 2);
-    const seen = new Set();
-    const out = [];
-    for (const r of rows) {
-      if (typeof r.url !== 'string' || !/^https?:\/\//i.test(r.url)) continue;
-      if (seen.has(r.url)) continue;
-      seen.add(r.url);
-      let name = String(r.title || '').trim();
-      if (!name) {
-        try {
-          name = new URL(r.url).hostname.replace(/^www\./, '');
-        } catch {
-          name = r.url;
-        }
-      }
-      out.push({ name: name.slice(0, 80), url: r.url });
-      if (out.length >= limit) break;
-    }
-    return out;
-  } catch {
-    return [];
-  } finally {
-    try {
-      db?.close();
-    } catch {}
-    if (tmp) {
-      try {
-        fs.rmSync(tmp, { force: true });
-      } catch {}
-    }
-  }
-}
-
-function countChromiumTopSites(profileDir) {
-  return readChromiumTopSites(profileDir, 12).length;
-}
-
-const STATIC_EXT_RE = /\.(png|jpe?g|gif|webp|svg|ico|css|js|mjs|woff2?|ttf|otf|map|json|xml)(\?|$)/i;
-
-function readChromiumOpenTabs(profileDir, limit = 25) {
-  if (!profileDir) return [];
-  const candidates = [];
-  const sessionsDir = path.join(profileDir, 'Sessions');
-  if (fs.existsSync(sessionsDir)) {
-    try {
-      const files = fs
-        .readdirSync(sessionsDir)
-        .filter((n) => /^(Tabs|Session)_/.test(n))
-        .map((n) => {
-          const full = path.join(sessionsDir, n);
-          return { full, name: n, mtime: fs.statSync(full).mtimeMs };
-        })
-        .sort((a, b) => {
-          // Prefer Tabs_* then newest
-          const ta = a.name.startsWith('Tabs_') ? 0 : 1;
-          const tb = b.name.startsWith('Tabs_') ? 0 : 1;
-          if (ta !== tb) return ta - tb;
-          return b.mtime - a.mtime;
-        });
-      for (const f of files.slice(0, 2)) candidates.push(f.full);
-    } catch {}
-  }
-  for (const legacy of ['Current Tabs', 'Current Session']) {
-    const p = path.join(profileDir, legacy);
-    if (fs.existsSync(p)) candidates.push(p);
-  }
-  const seen = new Set();
-  const out = [];
-  for (const file of candidates) {
-    try {
-      const stat = fs.statSync(file);
-      if (!stat.isFile() || stat.size === 0 || stat.size > 16 * 1024 * 1024) continue;
-      const text = fs.readFileSync(file).toString('latin1');
-      const matches = text.match(/https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]{4,512}/g) || [];
-      for (let i = matches.length - 1; i >= 0; i--) {
-        const raw = matches[i].replace(/[.,;'">)]+$/, '');
-        if (STATIC_EXT_RE.test(raw)) continue;
-        let parsed;
-        try {
-          parsed = new URL(raw);
-        } catch {
-          continue;
-        }
-        if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password) continue;
-        if (!parsed.hostname.includes('.') && parsed.hostname !== 'localhost') continue;
-        const href = parsed.href;
-        if (seen.has(href)) continue;
-        seen.add(href);
-        out.push({
-          name: parsed.hostname.replace(/^www\./, '').slice(0, 80),
-          url: href,
-        });
-        if (out.length >= limit) return out;
-      }
-      if (out.length > 0) return out;
-    } catch {}
-  }
-  return out;
-}
-
+const migration = require('./migration.cjs');
+const preferences = require('./preferences.cjs');
 let worker;
 
 function getNativeExe() {
@@ -296,61 +115,100 @@ async function system(ctx, cmd, arg) {
     }
     return isDefaultBrowser();
   }
-  if (cmd === 'discover') return call('discover');
+
+  if (cmd === 'siteFile') return preferences.preview(ctx);
+  if (cmd === 'siteApply') return preferences.apply(ctx, arg);
+  if (cmd === 'cancelTransfer') {
+    delete ctx.transfer;
+    delete ctx.pendingPreferences;
+    return;
+  }
+  if (cmd === 'showHelper') {
+    const dir = app.isPackaged
+      ? path.join(process.resourcesPath, 'Edge-Preferences')
+      : path.resolve(__dirname, '../Edge-Preferences');
+    if (await shell.openPath(dir)) throw Error('Folder unavailable');
+    return;
+  }
+  if (cmd === 'discover') {
+    ctx.sources = fallback
+      .discover()
+      .sort(([a], [b]) => Number(b.startsWith('Edge')) - Number(a.startsWith('Edge')));
+    return ctx.sources.map(([name]) => name);
+  }
   if (cmd === 'inspect') {
-    let source = arg;
-    let resolvedDir = null;
-    if (!Number.isInteger(arg)) {
+    delete ctx.transfer;
+    let selected;
+    if (Number.isInteger(arg)) {
+      selected = ctx.sources?.[arg];
+      if (!selected) throw Error('Unknown profile');
+    } else {
       const { filePaths } = await dialog.showOpenDialog(ctx.win, {
-        title: 'Choose a Chromium profile folder',
+        title: 'Edge / Chromium',
         properties: ['openDirectory'],
       });
       if (!filePaths.length) return;
-      source = filePaths[0];
-      resolvedDir = source;
-    } else {
-      try {
-        const list = fallback.discover();
-        if (list[arg]) resolvedDir = list[arg][1];
-      } catch {}
+      selected = [path.basename(filePaths[0]), filePaths[0]];
     }
-    const info = await call('inspect', source);
-    ctx.lastInspectDir = resolvedDir;
+    const dir = fs.realpathSync(selected[1]);
+    const info = await call('inspect', dir);
+    const { preview, transfer } = migration.scan(dir, info, ctx.state.active);
+    ctx.transfer = transfer;
     return {
-      ...info,
-      historyCount: resolvedDir ? countChromiumHistory(resolvedDir) : 0,
-      topSitesCount: resolvedDir ? countChromiumTopSites(resolvedDir) : 0,
-      tabsCount: resolvedDir ? readChromiumOpenTabs(resolvedDir, 25).length : 0,
+      ...preview,
+      source: selected[0],
+      extensions: preview.extensions.map((e) => ({
+        ...e,
+        installed: ctx.extensions.some(
+          (x) =>
+            x.space === transfer.space &&
+            (x.id === e.id || path.basename(x.path).startsWith(e.id + '-')),
+        ),
+      })),
     };
   }
   if (cmd === 'import') {
     const sid = ctx.state.active;
-    const data = await call('import', arg);
-    const history = arg?.history ? readChromiumHistory(ctx.lastInspectDir, 400) : [];
-    const topSites = arg?.topSites ? readChromiumTopSites(ctx.lastInspectDir, 12) : [];
-    const tabs = arg?.tabs ? readChromiumOpenTabs(ctx.lastInspectDir, 25) : [];
+    const plan = ctx.transfer;
+    if (!plan || plan.space !== sid || arg.token !== plan.token)
+      throw Error('Select this profile again');
+    delete ctx.transfer;
+    const keys = Array.isArray(arg.keys) ? arg.keys : [];
+    const settings = arg.settings
+      ? Object.fromEntries(Object.entries(plan.settings).filter(([k]) => keys.includes(k)))
+      : {};
+    const permissions = Object.fromEntries(
+      Object.entries(plan.permissions).filter(([k]) => arg.permissions?.includes(k)),
+    );
+    const extensions = plan.extensions
+      .filter(
+        (e) =>
+          arg.extensions?.includes(e.id) &&
+          !ctx.extensions.some(
+            (x) => x.space === sid && (x.id === e.id || path.basename(x.path).startsWith(e.id + '-')),
+          ),
+      )
+      .map((e) => e.id);
+    const data = await call('import', { bookmarks: !!arg.bookmarks, settings: false, extensions });
+    const history = arg.history ? plan.history : [];
+    const topSites = arg.topSites ? plan.topSites : [];
+    const tabs = arg.tabs ? plan.tabs : [];
     const services = require('./services.cjs');
     const loaded = [];
+    const ru = ctx.state.locale?.startsWith('ru');
     let confirmed = false;
-    if (data.copied.length === 1) {
-      const names = data.copied.map((item) => item.name).join('\n• ');
+    if (data.copied.length) {
+      const names = data.copied.map((v) => '• ' + v.name).join('\n');
       const { response } = await dialog.showMessageBox(ctx.win, {
-        message: 'Load ' + data.copied[0].name + '?',
-        detail: 'Only install extensions you trust.\n\n• ' + names,
-        buttons: ['Cancel', 'Load'],
-        defaultId: 1,
-        cancelId: 0,
-      });
-      confirmed = response === 1;
-    } else if (data.copied.length > 1) {
-      const names = data.copied.map((item) => '• ' + item.name).join('\n');
-      const { response } = await dialog.showMessageBox(ctx.win, {
-        message: 'Load ' + data.copied.length + ' extensions?',
+        message: (ru ? 'Загрузить расширения? ' : 'Load extensions? ') + data.copied.length,
         detail:
-          'Only install extensions you trust. This confirmation covers all selected extensions:\n\n' +
+          (ru
+            ? 'Устанавливайте только доверенные расширения. Локальные копии обновляются вручную.'
+            : 'Only install extensions you trust. Local copies require manual updates.') +
+          '\n\n' +
           names,
-        buttons: ['Cancel', 'Load all'],
-        defaultId: 1,
+        buttons: ru ? ['Отмена', 'Загрузить'] : ['Cancel', 'Load'],
+        defaultId: 0,
         cancelId: 0,
       });
       confirmed = response === 1;
@@ -371,8 +229,11 @@ async function system(ctx, cmd, arg) {
       for (const item of data.copied) data.failed.push(item.name);
     }
     return {
-      settings: data.settings,
-      links: data.links,
+      settings,
+      permissions,
+      zooms: arg.zooms ? plan.zooms : {},
+      collections: arg.collections ? plan.collections : [],
+      links: data.links.filter((l) => migration.url(l.url)),
       history,
       topSites,
       tabs,

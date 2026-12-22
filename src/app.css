@@ -1645,3 +1645,33 @@ main {
   height: 210px;
   shape-rendering: crispEdges;
 }
+
+.panel.Import{position:relative;inset:auto;width:min(720px,calc(100vw - 120px));max-height:calc(100vh - 60px);margin-left:var(--rail);background:linear-gradient(150deg,#1d2b2cfb,#121a20fa)}
+.Import .body{padding:4px 24px 24px}
+.Import .move-nav,.move-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.Import .move-nav{grid-template-columns:repeat(3,1fr);background:#0003;gap:4px;padding:4px;border-radius:15px}
+.move-nav button{font-size:13px;border-radius:12px;padding:12px;color:#c3d6d6}
+.move-nav button.active{background:#a1e2d71a;color:#afe6d7;box-shadow:inset 0 0 0 1px #b5fff51c}
+.move-space{display:flex;justify-content:space-between;align-items:center;font:13px var(--mono);color:var(--accent)}
+.move-box{padding:18px;border:1px solid #e8ffff19;background:#ddfafa06;border-radius:18px}
+.move-box h3,.move-box summary{font:500 16px var(--font);color:var(--text)}
+.move-box small,.move-box p,.Import .body>small{font-size:13px;line-height:1.55}
+.move-box small{display:block}
+.move-box:not(.stack) p,.move-box:not(.stack)>small{margin:8px 6px}
+.move-box .entry{min-height:44px}
+.move-box summary{display:flex;align-items:center;gap:9px;cursor:pointer}
+.move-box summary:after{content:'+';margin-left:auto}
+.move-box[open] summary:after{content:'−'}
+button.move-profile,.move-item{display:flex;text-align:left;gap:12px;align-items:center;padding:11px 14px;border:1px solid #ffffff0f;border-radius:13px;background:#ffffff06}
+.move-avatar{width:30px;height:30px;display:grid;place-items:center;background:linear-gradient(130deg,#326bb4,#2e9b8b);border-radius:50%;font-weight:600}
+.move-item{font-size:13px;min-height:56px;cursor:pointer}
+.move-item b,.move-box .entry strong{font:14px var(--mono);color:var(--accent)}
+.move-item.on{background:#96e4da0e;border-color:#a1eeed33}
+.move-item:has(input:disabled){opacity:.5;cursor:default}
+.Import .move-warning{color:#f5cf95}
+.Import .move-submit{position:sticky;bottom:0;box-shadow:0 10px 0 10px #172427,0 -10px 24px #172427aa;min-height:43px}
+.Import .body:has(.move-submit){padding-bottom:10px;scroll-padding-bottom:72px}
+.move-list{max-height:200px;overflow:auto}
+.Import .dropzone{align-items:center;padding:28px}
+.Import .report{overflow-wrap:anywhere}
+.Import .report strong{color:#a7e8d5}

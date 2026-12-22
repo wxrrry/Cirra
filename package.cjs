@@ -73,7 +73,7 @@ async function packWindows(createPackage, stage, runtime) {
     'file-version': version,
   });
   fs.copyFileSync('native/target/release/cirra-core.exe', path.join(out, 'resources', 'cirra-core.exe'));
-  await createPackage(stage, path.join(out, 'resources', 'app.asar'));
+  fs.cpSync('Edge-Preferences',path.join(out,'resources','Edge-Preferences'),{recursive:true});await createPackage(stage, path.join(out, 'resources', 'app.asar'));
   fs.writeFileSync(path.join(out, 'Third-party notices.txt'), buildNotices());
   for (const f of [
     'README.md',
@@ -114,7 +114,7 @@ async function packMac(createPackage, stage, runtime) {
   const resDir = path.join(outApp, 'Contents', 'Resources');
   const macOsDir = path.join(outApp, 'Contents', 'MacOS');
   fs.rmSync(path.join(resDir, 'default_app.asar'), { force: true });
-  await createPackage(stage, path.join(resDir, 'app.asar'));
+  fs.cpSync('Edge-Preferences',path.join(resDir,'Edge-Preferences'),{recursive:true});await createPackage(stage, path.join(resDir, 'app.asar'));
 
   const oldBin = path.join(macOsDir, 'Electron');
   const newBin = path.join(macOsDir, 'Cirra');
