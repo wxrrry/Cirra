@@ -149,6 +149,7 @@ async function open(priv, pending) {
   });
   const wid = wc.id;
   win.on('close', () => {
+    browser.sidebar(ctx, ctx.state?.active, '', 72);
     for (const w of ctx.extPopups.values()) if (!w.isDestroyed()) w.close();
     for (const id of ctx.views.keys()) browser.drop(ctx, id);
     for (const i of ctx.items.values()) i.cancel();
@@ -185,6 +186,16 @@ ipcMain.handle('cirra', async (event, method, ...args) => {
       return memory.reduce(ctx, true);
     case 'purge':
       return memory.purge(ctx);
+    case 'tasks':
+      return memory.taskList(ctx);
+    case 'sleepTab':
+      browser.drop(ctx, a);
+      ctx.send('sleep', a);
+      return true;
+    case 'sidebarView':
+      return browser.sidebar(ctx, a, b, c);
+    case 'cleanUrl':
+      return require('./shield.cjs').cleanUrl(a);
     case 'memory':
       return memory.metrics(ctx);
     case 'suggest':

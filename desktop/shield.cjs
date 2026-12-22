@@ -113,4 +113,42 @@ function shouldBlock(details, enabled, allowMap) {
   return matchesList(targetHost, BLOCKED_SET);
 }
 
-module.exports = { shouldBlock, getHost, BLOCKED_DOMAINS };
+const TRACKING_PARAMS = new Set([
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'utm_term',
+  'utm_content',
+  'utm_id',
+  'fbclid',
+  'gclid',
+  'yclid',
+  'ymclid',
+  'mc_cid',
+  'mc_eid',
+  'igshid',
+  '_hsenc',
+  '_hsmi',
+  'ref_src',
+  'spm',
+  'si',
+]);
+
+function cleanUrl(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    if (!/^https?:$/.test(u.protocol) || !u.search) return rawUrl;
+    let changed = false;
+    for (const key of [...u.searchParams.keys()]) {
+      if (TRACKING_PARAMS.has(key.toLowerCase())) {
+        u.searchParams.delete(key);
+        changed = true;
+      }
+    }
+    return changed ? u.href : rawUrl;
+  } catch {
+    return rawUrl;
+  }
+}
+
+module.exports = { shouldBlock, getHost, cleanUrl, BLOCKED_DOMAINS, TRACKING_PARAMS };

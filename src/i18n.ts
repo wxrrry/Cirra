@@ -20,6 +20,11 @@ const ru: Record<string, string> = {
   'sec.Brightness': 'Яркость',
   'sec.Bookmark': 'Закладка',
   'sec.Tabs': 'Вкладки',
+  'sec.Tasks': 'Диспетчер задач',
+  'sec.Notes': 'Заметки',
+  'sec.Focus': 'Фокус',
+  'sec.Shortcuts': 'Горячие клавиши',
+  'sec.Apps': 'Веб-панели',
 
   // Rail & Toolbar
   'rail.newTab': 'Cirra · Новая вкладка',
@@ -301,6 +306,31 @@ const ru: Record<string, string> = {
   'tab.sleeping': 'Спит',
   'tab.playing': 'Звук',
   'tab.muted': 'Без звука',
+
+  // 1.8 features
+  'tab.closeOthers': 'Закрыть остальные',
+  'tab.closeDupes': 'Закрыть дубликаты',
+  'tab.dupesClosed': 'Закрыто дубликатов: {n}',
+  'set.stripTracking': 'Очищать трекинг-параметры из ссылок (utm_*, fbclid, yclid)',
+  'dark.toggle': 'Тёмный режим для сайта',
+  'tasks.refresh': 'Обновить',
+  'tasks.sleep': 'Усыпить',
+  'tasks.total': 'Всего ОЗУ: {mb} МБ · процессов: {n}',
+  'notes.placeholder': 'Быстрые локальные заметки — сохраняются автоматически…',
+  'notes.clear': 'Очистить',
+  'apps.close': 'Закрыть панель приложения',
+  'apps.addPlaceholder': 'https://... адрес веб-приложения',
+  'apps.add': 'Добавить',
+  'apps.hint': 'Закреплённые сайты открываются в выдвижной панели слева поверх текущей вкладки.',
+  'focus.start': 'Старт',
+  'focus.pause': 'Пауза',
+  'focus.reset': 'Сброс',
+  'focus.ambient': 'Фоновый звук',
+  'focus.rain': 'Дождь',
+  'focus.brown': 'Шум',
+  'focus.space': 'Космос',
+  'focus.volume': 'Громкость',
+  'focus.note': 'Звук синтезируется через Web Audio API — 0 аудиофайлов и 0 МБ в простое.',
 };
 
 const en: Record<string, string> = {
@@ -320,6 +350,11 @@ const en: Record<string, string> = {
   'sec.Brightness': 'Brightness',
   'sec.Bookmark': 'Bookmark',
   'sec.Tabs': 'Tabs',
+  'sec.Tasks': 'Task Manager',
+  'sec.Notes': 'Notes',
+  'sec.Focus': 'Focus',
+  'sec.Shortcuts': 'Shortcuts',
+  'sec.Apps': 'Sidebar Apps',
 
   'rail.newTab': 'Cirra · New tab',
   'tab.new': 'New Tab',
@@ -592,6 +627,31 @@ const en: Record<string, string> = {
   'tab.sleeping': 'Sleeping',
   'tab.playing': 'Audio',
   'tab.muted': 'Muted',
+
+  // 1.8 features
+  'tab.closeOthers': 'Close other tabs',
+  'tab.closeDupes': 'Close duplicate tabs',
+  'tab.dupesClosed': 'Closed {n} duplicate tabs',
+  'set.stripTracking': 'Strip tracking parameters from URLs (utm_*, fbclid, yclid)',
+  'dark.toggle': 'Force Dark Mode for this site',
+  'tasks.refresh': 'Refresh',
+  'tasks.sleep': 'Sleep',
+  'tasks.total': 'Total RAM: {mb} MiB · processes: {n}',
+  'notes.placeholder': 'Quick local scratchpad — auto-saved to your profile…',
+  'notes.clear': 'Clear',
+  'apps.close': 'Close active sidebar app',
+  'apps.addPlaceholder': 'https://... web app URL',
+  'apps.add': 'Add',
+  'apps.hint': 'Pinned apps open in a slide-out sidebar panel next to the active tab.',
+  'focus.start': 'Start',
+  'focus.pause': 'Pause',
+  'focus.reset': 'Reset',
+  'focus.ambient': 'Ambient sound',
+  'focus.rain': 'Rain',
+  'focus.brown': 'Brown noise',
+  'focus.space': 'Deep space',
+  'focus.volume': 'Volume',
+  'focus.note': 'Generated live via Web Audio API — zero audio files and 0 MB when stopped.',
 };
 
 export function t(key: string, vars?: Record<string, string | number>) {

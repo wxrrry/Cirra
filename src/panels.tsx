@@ -61,6 +61,8 @@ import {
 import { Btn, Icon, tabMenu } from './shell';
 import { Preferences, Checkbox, Range } from './settings';
 import { t as tr } from './i18n';
+import { FocusPanel } from './focus';
+import { toggleSidebarApp } from './store';
 const confirm = (title: string, text: string, action: () => any, button = 'Delete') =>
   modal('Confirm', { title, text, action, button });
 function Filter() {
@@ -944,9 +946,197 @@ function Menu() {
           </button>
         </>
       )}
-      {(['Tabs', 'Library', 'History', 'Downloads', 'Appearance', 'Settings'] as Section[]).map((t) => (
+      {(['Tabs', 'Tasks', 'Notes', 'Focus', 'Apps', 'Shortcuts', 'Library', 'History', 'Downloads', 'Appearance', 'Settings'] as Section[]).map((t) => (
         <Jump key={t} to={t} />
       ))}
+    </>
+  );
+}
+function Tasks() {
+  const [data, setData] = useState<{ totalMb: number; tasks: any[] }>({ totalMb: 0, tasks: [] });
+  const load = () => api('tasks').then((v) => v && setData(v)).catch(() => {});
+  useEffect(() => {
+    load();
+    const id = window.setInterval(load, 2500);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <small className="grow">{tr('tasks.total', { mb: data.totalMb, n: data.tasks.length })}</small>
+        <button className="chip" onClick={load}>
+          <RotateCw size={14} />
+          {tr('tasks.refresh')}
+        </button>
+        <button
+          className="chip"
+          onClick={async () => {
+            const res = await api('purge');
+            toast(tr('mem.purged', { n: res.slept, mb: res.memory }));
+            load();
+          }}
+        >
+          {tr('mem.purge')}
+        </button>
+      </div>
+      {data.tasks.map((tk) => (
+        <div key={tk.pid} className="row task-row">
+          <div className="grow" style={{ minWidth: 0 }}>
+            <div className="cut" title={tk.title}>
+              {tk.title}
+            </div>
+            <small className="cut">
+              {tk.type} · PID {tk.pid} · CPU {tk.cpu}%
+            </small>
+          </div>
+          <span className="ext-ver">{tk.memoryMb} MB</span>
+          {tk.tabId && (
+            <button
+              className="chip"
+              onClick={async () => {
+                await api('sleepTab', tk.tabId);
+                load();
+              }}
+            >
+              {tr('tasks.sleep')}
+            </button>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+function Notes() {
+  return (
+    <>
+      <textarea
+        className="notes-area"
+        placeholder={tr('notes.placeholder')}
+        value={state.notes}
+        onChange={(e) => {
+          state.notes = e.target.value;
+          update();
+        }}
+      />
+      <div className="row" style={{ gap: 8 }}>
+        <small className="grow">{state.notes.length} chars</small>
+        <button
+          className="chip"
+          onClick={async () => {
+            await api('copy', state.notes);
+            toast(tr('tr.copied'));
+          }}
+        >
+          <Copy size={14} />
+          {tr('tr.copy')}
+        </button>
+        <button
+          className="chip"
+          onClick={() => {
+            state.notes = '';
+            update();
+          }}
+        >
+          {tr('notes.clear')}
+        </button>
+      </div>
+    </>
+  );
+}
+function Shortcuts() {
+  const rows = [
+    ['Ctrl / ⌘ + T', tr('nav.newTab')],
+    ['Ctrl / ⌘ + Shift + T', tr('pal.reopen')],
+    ['Ctrl / ⌘ + W', tr('tab.close')],
+    ['Ctrl / ⌘ + L', tr('nav.address')],
+    ['Ctrl / ⌘ + K', tr('pal.title')],
+    ['Ctrl / ⌘ + F', tr('find.placeholder')],
+    ['Ctrl / ⌘ + M', tr('tab.mute')],
+    ['Ctrl / ⌘ + +/-/0', 'Zoom'],
+    ['Ctrl / ⌘ + 1..9', tr('sec.Tabs')],
+    ['Shift + Esc', tr('sec.Tasks')],
+    ['F12 / Ctrl+Shift+I', 'DevTools'],
+    ['Ctrl / ⌘ + /', tr('sec.Shortcuts')],
+  ];
+  return (
+    <>
+      {rows.map(([k, desc]) => (
+        <div key={k} className="row hotkey-row">
+          <span className="grow">{desc}</span>
+          <kbd className="ext-perm">{k}</kbd>
+        </div>
+      ))}
+    </>
+  );
+}
+function Apps() {
+  const [name, setName] = useState('');
+  const [url, setUrl] = useState('');
+  return (
+    <>
+      <small>{tr('apps.hint')}</small>
+      {ui.sidebarAppUrl && (
+        <button className="chip" onClick={() => toggleSidebarApp(ui.sidebarAppUrl)}>
+          {tr('apps.close')}
+        </button>
+      )}
+      {state.sidebarApps.map((app) => (
+        <div key={app.id} className="row line">
+          <button
+            className={'info grow' + (ui.sidebarAppUrl === app.url ? ' selected' : '')}
+            onClick={() => toggleSidebarApp(app.url)}
+          >
+            <Globe size={17} />
+            <div className="grow cut">
+              {app.name}
+              <small className="cut">{domain(app.url)}</small>
+            </div>
+          </button>
+          <Btn
+            label={tr('home.remove')}
+            onClick={() => {
+              state.sidebarApps = state.sidebarApps.filter((x) => x.id !== app.id);
+              if (ui.sidebarAppUrl === app.url) ui.sidebarAppUrl = '';
+              update();
+            }}
+          >
+            <Trash2 size={15} />
+          </Btn>
+        </div>
+      ))}
+      <form
+        className="stack"
+        style={{ gap: 8 }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          const validUrl = web(url);
+          if (!validUrl) return;
+          state.sidebarApps.push({
+            id: id(),
+            name: name.trim() || domain(validUrl),
+            url: validUrl,
+          });
+          setName('');
+          setUrl('');
+          update();
+        }}
+      >
+        <input
+          className="field"
+          placeholder={tr('dlg.name')}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <div className="row" style={{ gap: 8 }}>
+          <input
+            className="field grow"
+            placeholder={tr('apps.addPlaceholder')}
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+          <button className="primary">{tr('apps.add')}</button>
+        </div>
+      </form>
     </>
   );
 }
@@ -967,6 +1157,11 @@ export function Panels() {
     Extensions,
     Insights,
     Tabs,
+    Tasks,
+    Notes,
+    Focus: FocusPanel,
+    Shortcuts,
+    Apps,
     Menu,
     Brightness,
     Settings: Preferences,

@@ -1558,3 +1558,39 @@ main {
   flex-direction: column;
   gap: 10px;
 }
+
+/* 1.8 Task Manager, Notes, Hotkeys, Focus Timer */
+.task-row {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--soft);
+  gap: 8px;
+}
+.notes-area {
+  width: 100%;
+  min-height: 280px;
+  resize: vertical;
+  border-radius: 14px;
+  padding: 12px;
+  background: var(--soft);
+  border: 1px solid #ffffff16;
+  color: var(--text);
+  font: 13px/1.6 var(--mono);
+  outline: 0;
+}
+.notes-area:focus {
+  border-color: var(--accent);
+}
+.hotkey-row {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--soft);
+  font-size: 13px;
+}
+.focus-clock {
+  text-align: center;
+  font: 200 56px/1.1 var(--mono);
+  letter-spacing: 2px;
+  color: #fff;
+  padding: 12px 0;
+}

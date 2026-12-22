@@ -1,5 +1,17 @@
 # Changes / Изменения
 
+## 1.8.0
+
+- **Sidebar Web Panels** (`Apps`): pin Telegram, ChatGPT, Spotify, Discord, or any custom web app to open in a slide-out side panel next to the active tab (completely unloaded from RAM when closed).
+- **Force Dark Mode**: lightweight per-site dark filter button in the address bar (replaces heavy dark-mode extensions with ~0 MB overhead).
+- **Browser Task Manager** (`Shift+Esc`): live process & tab RAM/CPU list with 1-click **Sleep** and **Purge RAM** controls.
+- **Scratchpad Notes** (`Notes`): auto-saved local notepad in the sidebar.
+- **URL Tracking Stripper**: removes `utm_*`, `fbclid`, `gclid`, `yclid`, etc. on navigation and link copy (toggleable in Privacy).
+- **Hotkeys Cheat Sheet** (`Ctrl/⌘ + /`) and **Close other tabs / Close duplicate tabs** in tab context menu.
+- **Focus / Pomodoro Timer + Procedural Ambient Audio** (`Rain`, `Brown noise`, `Deep space`) via Web Audio API — zero audio files, zero RAM when stopped.
+
+Боковые **веб-панели** (Telegram, ChatGPT, Spotify, Discord или любой сайт с полной выгрузкой из ОЗУ при закрытии), встроенный **Force Dark Mode** для любого сайта, **Диспетчер задач** (`Shift+Esc`) с ОЗУ/ЦП и кнопкой «Усыпить», быстрые локальные **Заметки**, **очистка трекинг-параметров** из ссылок (`utm_*`, `fbclid`, `gclid`, `yclid`), **справочник горячих клавиш** (`Ctrl/⌘+/`), закрытие остальных и дублирующихся вкладок, а также **Focus/Pomodoro-таймер с генератором фонового звука** (Дождь / Шум / Космос через Web Audio API — 0 МБ в простое).
+
 ## 1.7.0
 
 - **RAM leak fixes & Ultra memory mode**: Chromium process/heap/cache caps (`renderer-process-limit=6`, `max-old-space-size=256`, 64 MB disk cache), `wc.removeAllListeners()` on tab close, 960px Q65 resized previews, cleared unused previews, capped `downloads`/`shieldCounts`/`triedFavicons`, offscreen clock canvas cleanup, visibility-paused clock timer, new **Ultra** memory saver mode (30s sleep, 1 background tab), and **Purge cache & free RAM** button.

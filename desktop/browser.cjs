@@ -22,6 +22,8 @@ function keys(ctx, wc) {
     if (mod && k.shift && key === 't') cmd = 'reopen';
     else if (mod && k.shift && key === 'n') cmd = 'n';
     else if (mod && k.shift && key === 'i') cmd = 'devtools';
+    else if (k.shift && key === 'escape') cmd = 'tasks';
+    else if (mod && !k.alt && (key === '/' || key === '?')) cmd = 'shortcuts';
     else if (mod && !k.alt && ['l', 't', 'w', 'r', 'h', 'd', 'j', 'f', 'k', 'm', 'tab'].includes(key))
       cmd = key === 'tab' && k.shift ? 'prev' : key;
     else if (mod && !k.alt && (key === '=' || key === '+')) cmd = 'zoomIn';
@@ -42,6 +44,37 @@ function keys(ctx, wc) {
       ctx.send('key', cmd);
     }
   });
+}
+
+const FORCE_DARK_CSS = `
+  html { filter: invert(0.92) hue-rotate(180deg) !important; background: #111 !important; }
+  img, video, picture, canvas, svg, [style*="background-image"] { filter: invert(1) hue-rotate(180deg) !important; }
+`;
+
+function applyForceDark(ctx, wc, rawUrl) {
+  if (!wc || wc.isDestroyed()) return;
+  let host = '';
+  try {
+    host = new URL(rawUrl).hostname.toLowerCase();
+  } catch {}
+  const enabled = !!(host && ctx.state?.forceDarkSites?.[host]);
+  wc.executeJavaScript(
+    `(() => {
+      const id = '__cirra_force_dark__';
+      const old = document.getElementById(id);
+      if (${enabled ? 'true' : 'false'}) {
+        if (!old) {
+          const s = document.createElement('style');
+          s.id = id;
+          s.textContent = ${JSON.stringify(FORCE_DARK_CSS)};
+          (document.head || document.documentElement).appendChild(s);
+        }
+      } else if (old) {
+        old.remove();
+      }
+    })()`,
+    true,
+  ).catch(() => {});
 }
 
 function getZoomForUrl(ctx, rawUrl) {
@@ -122,7 +155,11 @@ function makeView(ctx, sid, id, url, clean = false) {
   });
   wc.on('media-started-playing', () => tell({ audible: true }));
   wc.on('media-paused', () => tell({ audible: false }));
-  wc.on('dom-ready', () => applyZoom(wc.getURL() || url));
+  wc.on('dom-ready', () => {
+    const u = wc.getURL() || url;
+    applyZoom(u);
+    applyForceDark(ctx, wc, u);
+  });
   wc.on('did-start-loading', () => {
     tell({ loading: true, error: '', errorCode: 0, stalled: false });
     clearStall();
@@ -215,7 +252,15 @@ function makeView(ctx, sid, id, url, clean = false) {
     if (valid(p.linkURL))
       items.push(
         { label: 'Open link in new tab', click: () => ctx.send('open', { url: p.linkURL }) },
-        { label: 'Copy link', click: () => clipboard.writeText(p.linkURL) },
+        {
+          label: 'Copy link',
+          click: () =>
+            clipboard.writeText(
+              ctx.state?.stripTracking !== false
+                ? require('./shield.cjs').cleanUrl(p.linkURL)
+                : p.linkURL,
+            ),
+        },
         { label: 'Save link as…', click: () => wc.downloadURL(p.linkURL) },
       );
     if (p.mediaType === 'image')
@@ -257,18 +302,78 @@ function makeView(ctx, sid, id, url, clean = false) {
 }
 
 function resize(ctx) {
-  if (!ctx.visible) return;
   const [w, h] = ctx.win.getContentSize();
-  const availW = Math.max(w - ctx.rail, 1);
   const availH = Math.max(h - 104, 1);
+  let xStart = ctx.rail || 72;
+  if (ctx.sideView) {
+    const sideW = Math.min(390, Math.max(260, Math.floor((w - xStart) * 0.42)));
+    ctx.sideView.setBounds({ x: xStart, y: 104, width: sideW, height: availH });
+    xStart += sideW + 2;
+  }
+  if (!ctx.visible) return;
+  const availW = Math.max(w - xStart, 1);
   if (ctx.splitView) {
     const leftW = Math.max(Math.floor(availW / 2) - 1, 1);
     const rightW = Math.max(availW - leftW - 2, 1);
-    ctx.visible.setBounds({ x: ctx.rail, y: 104, width: leftW, height: availH });
-    ctx.splitView.setBounds({ x: ctx.rail + leftW + 2, y: 104, width: rightW, height: availH });
+    ctx.visible.setBounds({ x: xStart, y: 104, width: leftW, height: availH });
+    ctx.splitView.setBounds({ x: xStart + leftW + 2, y: 104, width: rightW, height: availH });
   } else {
-    ctx.visible.setBounds({ x: ctx.rail, y: 104, width: availW, height: availH });
+    ctx.visible.setBounds({ x: xStart, y: 104, width: availW, height: availH });
   }
+}
+
+function sidebar(ctx, sid, url, rail) {
+  ctx.rail = Math.max(56, Math.min(360, Number(rail) || 72));
+  if (!url || !valid(url)) {
+    if (ctx.sideView) {
+      const old = ctx.sideView;
+      ctx.sideView = null;
+      ctx.win.contentView.removeChildView(old);
+      if (!old.webContents.isDestroyed()) {
+        old.webContents.removeAllListeners();
+        old.webContents.close({ waitForBeforeUnload: false });
+      }
+      resize(ctx);
+    }
+    return;
+  }
+  if (ctx.sideView && ctx.sideUrl === url) {
+    resize(ctx);
+    return;
+  }
+  if (ctx.sideView) {
+    const old = ctx.sideView;
+    ctx.win.contentView.removeChildView(old);
+    if (!old.webContents.isDestroyed()) {
+      old.webContents.removeAllListeners();
+      old.webContents.close({ waitForBeforeUnload: false });
+    }
+    ctx.sideView = null;
+  }
+  const ses = ctx.session(sid);
+  const v = new WebContentsView({
+    webPreferences: {
+      session: ses,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      webviewTag: false,
+      allowRunningInsecureContent: false,
+      navigateOnDragDrop: false,
+      safeDialogs: true,
+      plugins: false,
+    },
+  });
+  v.webContents.setWindowOpenHandler(({ url: nextUrl }) => {
+    if (valid(nextUrl)) ctx.send('open', { url: nextUrl });
+    return { action: 'deny' };
+  });
+  v.webContents.loadURL(url).catch(() => {});
+  ctx.sideView = v;
+  ctx.sideUrl = url;
+  ctx.win.contentView.addChildView(v);
+  resize(ctx);
 }
 
 function show(ctx, sid, id, url, visible, rail, clean = false, splitId = '', splitUrl = '', splitClean = false) {
@@ -378,6 +483,8 @@ async function action(ctx, id, cmd, arg) {
   } else if (cmd === 'devtools') {
     if (wc.isDevToolsOpened()) wc.closeDevTools();
     else wc.openDevTools({ mode: 'detach' });
+  } else if (cmd === 'forceDark') {
+    applyForceDark(ctx, wc, wc.getURL());
   } else if (cmd === 'pip') {
     await wc
       .executeJavaScript(
@@ -470,4 +577,4 @@ async function action(ctx, id, cmd, arg) {
   }
 }
 
-module.exports = { show, resize, keys, valid, action, drop };
+module.exports = { show, resize, keys, valid, action, drop, sidebar };

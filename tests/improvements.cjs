@@ -240,6 +240,19 @@ let app;
   assert.ok(purgeRes.slept >= 1 && purgeRes.memory > 0, 'Expected purge to sleep inactive tab & report RAM');
   console.log('PASS Reader Mode toggle & RAM purge (slept=' + purgeRes.slept + ', mem=' + purgeRes.memory + ' MiB)');
 
+  // 10. Verify URL tracking stripper, Task Manager, Notes, Focus, Apps & Shortcuts panels
+  const cleanedUrl = await p.evaluate(() =>
+    window.cirra.call('cleanUrl', 'https://example.com/?a=1&utm_source=x&fbclid=123&yclid=456'),
+  );
+  assert.equal(cleanedUrl, 'https://example.com/?a=1');
+  const taskData = await p.evaluate(() => window.cirra.call('tasks'));
+  assert.ok(taskData.totalMb > 0 && taskData.tasks.length > 0, 'Expected live task manager rows');
+  for (const label of ['Заметки', 'Фокус', 'Веб-панели']) {
+    await p.locator('[aria-label="' + label + '"]:visible').first().click();
+    await p.locator('[aria-label="Закрыть панель"]').click();
+  }
+  console.log('PASS tracking URL stripper, Task Manager & Notes/Focus/Apps panels');
+
   console.log('ALL IMPROVEMENTS TESTS PASSED');
 })()
   .catch((e) => {

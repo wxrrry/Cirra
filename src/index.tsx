@@ -123,6 +123,7 @@ function App() {
       splitTab?.url || '',
       !!splitTab?.clean,
     );
+    api('sidebarView', s.id, overlay ? '' : ui.sidebarAppUrl, leftOffset);
   }, [
     s.id,
     t.id,
@@ -133,6 +134,7 @@ function App() {
     splitTab?.url,
     splitTab?.clean,
     overlay,
+    ui.sidebarAppUrl,
     !!r?.error,
     state.compact,
     state.verticalTabs,
@@ -559,7 +561,9 @@ function key(k: string) {
   else if (k === 'zoomReset') setZoom('reset', t);
   else if (k === 'devtools') {
     if (t.url && !t.home) api('action', t.id, 'devtools');
-  } else if (/^tab[1-9]$/.test(k)) {
+  } else if (k === 'tasks') panel('Tasks');
+  else if (k === 'shortcuts') panel('Shortcuts');
+  else if (/^tab[1-9]$/.test(k)) {
     const idx = Number(k.slice(3));
     const target = idx === 9 ? s.tabs[s.tabs.length - 1] : s.tabs[idx - 1];
     if (target) showTab(target);

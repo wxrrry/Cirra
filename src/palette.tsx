@@ -27,7 +27,9 @@ import {
   showTab,
   state,
   toast,
+  toggleForceDark,
   toggleSplit,
+  closeDuplicateTabs,
   ui,
   update,
 } from './store';
@@ -139,6 +141,31 @@ export function Palette() {
           toast(tr('mem.purged', { n: res.slept, mb: res.memory }));
         },
       },
+      { id: 'cmd-tasks', label: tr('sec.Tasks'), sub: 'Shift + Esc', icon: Terminal, run: () => panel('Tasks') },
+      { id: 'cmd-apps', label: tr('sec.Apps'), icon: Layers, run: () => panel('Apps') },
+      { id: 'cmd-notes', label: tr('sec.Notes'), icon: BookOpen, run: () => panel('Notes') },
+      { id: 'cmd-focus', label: tr('sec.Focus'), icon: RefreshCw, run: () => panel('Focus') },
+      { id: 'cmd-shortcuts', label: tr('sec.Shortcuts'), sub: 'Ctrl/⌘ + /', icon: Search, run: () => panel('Shortcuts') },
+      {
+        id: 'cmd-dupes',
+        label: tr('tab.closeDupes'),
+        icon: RefreshCw,
+        run: () => toast(tr('tab.dupesClosed', { n: closeDuplicateTabs() })),
+      },
+      ...(active().url && !active().home
+        ? [
+            {
+              id: 'cmd-forcedark',
+              label: tr('dark.toggle'),
+              icon: Moon,
+              run: () => {
+                try {
+                  toggleForceDark(new URL(active().url).hostname.toLowerCase());
+                } catch {}
+              },
+            },
+          ]
+        : []),
       { id: 'cmd-import', label: tr('sec.Import'), icon: Download, run: () => panel('Import') },
       { id: 'cmd-settings', label: tr('sec.Settings'), icon: Settings, run: () => panel('Settings') },
     ];

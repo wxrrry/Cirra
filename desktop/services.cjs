@@ -275,6 +275,17 @@ function configureSession(ctx, ses, id) {
   ses.setDevicePermissionHandler(() => false);
   ses.on('will-download', (_, item) => download(ctx, id, item));
   ses.webRequest.onBeforeRequest((details, cb) => {
+    if (
+      details.resourceType === 'mainFrame' &&
+      details.method === 'GET' &&
+      ctx.state?.stripTracking !== false
+    ) {
+      const cleaned = shield.cleanUrl(details.url);
+      if (cleaned !== details.url) {
+        cb({ redirectURL: cleaned });
+        return;
+      }
+    }
     const enabled = ctx.state?.shield !== false;
     if (shield.shouldBlock(details, enabled, ctx.state?.shieldAllow)) {
       const host = shield.getHost(details.referrer || details.webContents?.getURL?.() || '');

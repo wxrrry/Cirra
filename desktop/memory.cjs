@@ -124,4 +124,35 @@ function metrics(ctx) {
   };
 }
 
-module.exports = { watch, reduce, purge, monitor, metrics };
+function taskList(ctx) {
+  const all = app.getAppMetrics();
+  const byPid = new Map();
+  for (const [id, v] of ctx.views) {
+    const wc = v.webContents;
+    if (wc.isDestroyed()) continue;
+    const pid = wc.getOSProcessId();
+    const list = byPid.get(pid) || [];
+    list.push({ id, title: wc.getTitle() || '', url: wc.getURL() || '' });
+    byPid.set(pid, list);
+  }
+  const tasks = [];
+  let totalKb = 0;
+  for (const p of all) {
+    const kb = p.memory.privateBytes || p.memory.workingSetSize || 0;
+    totalKb += kb;
+    const tabs = byPid.get(p.pid) || [];
+    tasks.push({
+      pid: p.pid,
+      type: p.type,
+      title: tabs.length ? tabs.map((t) => t.title || t.url).join(' · ') : p.name || p.type,
+      url: tabs[0]?.url || '',
+      tabId: tabs[0]?.id || '',
+      memoryMb: Math.round((kb / 1024) * 10) / 10,
+      cpu: Math.round((p.cpu?.percentCPUUsage || 0) * 10) / 10,
+    });
+  }
+  tasks.sort((a, b) => b.memoryMb - a.memoryMb);
+  return { totalMb: Math.round(totalKb / 1024), tasks };
+}
+
+module.exports = { watch, reduce, purge, monitor, metrics, taskList };

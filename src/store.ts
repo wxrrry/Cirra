@@ -114,6 +114,15 @@ export const state = {
   proxyRules: '',
   suggestions: true,
   verticalTabs: false,
+  stripTracking: true,
+  forceDarkSites: {} as Record<string, boolean>,
+  notes: '',
+  sidebarApps: [
+    { id: 'tg', name: 'Telegram', url: 'https://web.telegram.org/' },
+    { id: 'gpt', name: 'ChatGPT', url: 'https://chatgpt.com/' },
+    { id: 'sp', name: 'Spotify', url: 'https://open.spotify.com/' },
+    { id: 'dc', name: 'Discord', url: 'https://discord.com/app' },
+  ] as Array<{ id: string; name: string; url: string }>,
   weather: true,
   city: null as null | { name: string; lat: number; lon: number },
   fahrenheit: false,
@@ -151,7 +160,12 @@ export type Section =
   | 'Menu'
   | 'Brightness'
   | 'Bookmark'
-  | 'Tabs';
+  | 'Tabs'
+  | 'Tasks'
+  | 'Notes'
+  | 'Focus'
+  | 'Shortcuts'
+  | 'Apps';
 export const ui = {
   panel: '' as Section | '',
   private: false,
@@ -180,6 +194,7 @@ export const ui = {
   updateProgress: -1,
   translation: null as null | { source: string; translated: string; detectedLang: string },
   hoverTab: null as null | { tab: Tab; x: number; y: number },
+  sidebarAppUrl: '',
   updateInfo: null as null | {
     available: boolean;
     currentVersion: string;
@@ -363,6 +378,40 @@ export function toggleShieldSite(host: string) {
   update();
   const t = active();
   if (t.url && !t.home) api('action', t.id, 'reload');
+}
+export function closeOtherTabs(keep: Tab) {
+  const s = current();
+  for (const t of [...s.tabs]) {
+    if (t !== keep && !t.pin) close(t);
+  }
+  s.current = keep.id;
+  update();
+}
+export function closeDuplicateTabs() {
+  const s = current();
+  const seen = new Set<string>();
+  let removed = 0;
+  for (const t of [...s.tabs]) {
+    if (!t.url || t.home) continue;
+    if (seen.has(t.url)) {
+      close(t);
+      removed++;
+    } else seen.add(t.url);
+  }
+  return removed;
+}
+export function toggleForceDark(host: string) {
+  if (!host) return;
+  if (state.forceDarkSites[host]) delete state.forceDarkSites[host];
+  else state.forceDarkSites[host] = true;
+  update();
+  const t = active();
+  if (t.url && !t.home) api('action', t.id, 'forceDark');
+}
+export function toggleSidebarApp(url: string) {
+  ui.sidebarAppUrl = ui.sidebarAppUrl === url ? '' : url;
+  ui.panel = '';
+  update(false);
 }
 export function go(url: string) {
   if (!url) return;

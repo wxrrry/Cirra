@@ -32,12 +32,18 @@ import {
   Command,
   PictureInPicture2,
   BookOpenText,
+  Moon,
+  LayoutGrid,
+  NotebookPen,
+  Timer,
 } from 'lucide-react';
 import {
   active,
   add,
   api,
   close,
+  closeDuplicateTabs,
+  closeOtherTabs,
   current,
   domain,
   drag,
@@ -55,6 +61,7 @@ import {
   sortTabs,
   state,
   toast,
+  toggleForceDark,
   toggleShieldSite,
   toggleSplit,
   ui,
@@ -98,6 +105,9 @@ export function Rail() {
   const buttons = {
     Home: House,
     Spaces: Layers,
+    Apps: LayoutGrid,
+    Notes: NotebookPen,
+    Focus: Timer,
     Vault: KeyRound,
     Library: BookOpen,
     Insights: ChartNoAxesColumn,
@@ -113,7 +123,7 @@ export function Rail() {
       </button>
       {Object.entries(buttons).map(([label, I], i) => (
         <React.Fragment key={label}>
-          {i === 6 && <div className="grow" />}
+          {i === 9 && <div className="grow" />}
           <button
             aria-label={tr('sec.' + label)}
             className={
@@ -305,6 +315,9 @@ function Address() {
             )}
             {host && (
               <>
+                <Btn label={tr('dark.toggle')} onClick={() => toggleForceDark(host)}>
+                  <Moon size={16} color={state.forceDarkSites[host] ? '#d7c9a6' : undefined} />
+                </Btn>
                 <Btn label={tr('act.reader')} onClick={() => api('action', t.id, 'reader')}>
                   <BookOpenText size={16} />
                 </Btn>
@@ -383,6 +396,14 @@ export function tabMenu(e: React.MouseEvent, t: Tab) {
       : []),
     [tr('tab.group'), () => modal('Tab group', t)],
     ...(t.group ? [[tr('tab.ungroup'), () => (t.group = '')]] : []),
+    [tr('tab.closeOthers'), () => closeOtherTabs(t)],
+    [
+      tr('tab.closeDupes'),
+      () => {
+        const n = closeDuplicateTabs();
+        toast(tr('tab.dupesClosed', { n }));
+      },
+    ],
     [tr('tab.close'), () => close(t)],
   ]);
 }

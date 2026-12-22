@@ -283,6 +283,7 @@ export function Preferences() {
         <>
           <Private />
           <Checkbox name="shield" label={tr('set.shield')} />
+          <Checkbox name="stripTracking" label={tr('set.stripTracking')} />
           <Checkbox name="suggestions" label={tr('set.suggestions')} />
           <Jump to="Vault" label={tr('set.passwordsPerms')} />
           <Checkbox name="cookies" label={tr('set.cookies')} />
