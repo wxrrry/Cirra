@@ -84,13 +84,36 @@ function drawTime(canvas: HTMLCanvasElement, digits: string) {
   for (const y of [36, 68])
     for (let n = 0; n < 3; n++) ctx.fillText(n === 1 ? '####' : '+##+', 182, y + n * 4.5);
   ctx.restore();
+  mask.width = 0;
+  mask.height = 0;
 }
 export function Dial() {
   const [now, set] = useState(new Date()),
     ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const t = setInterval(() => set(new Date()), 1000);
-    return () => clearInterval(t);
+    let t: number | undefined;
+    const start = () => {
+      if (!t) t = window.setInterval(() => set(new Date()), 1000);
+    };
+    const stop = () => {
+      if (t) {
+        clearInterval(t);
+        t = undefined;
+      }
+    };
+    const onVis = () => {
+      if (document.hidden) stop();
+      else {
+        set(new Date());
+        start();
+      }
+    };
+    if (!document.hidden) start();
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, []);
   const h = pad(state.h12 ? now.getHours() % 12 || 12 : now.getHours()),
     min = pad(now.getMinutes()),

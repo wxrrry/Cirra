@@ -25,6 +25,10 @@ try {
   }
 } catch {}
 if (disableQuic) app.commandLine.appendSwitch('disable-quic');
+// Keep Chromium memory footprint tight across tabs and renderer processes.
+app.commandLine.appendSwitch('renderer-process-limit', '6');
+app.commandLine.appendSwitch('js-flags', '--max-old-space-size=256');
+app.commandLine.appendSwitch('disk-cache-size', String(64 * 1024 * 1024));
 
 app.userAgentFallback = services.cleanUserAgent(app.userAgentFallback);
 app.enableSandbox();
@@ -179,8 +183,18 @@ ipcMain.handle('cirra', async (event, method, ...args) => {
       return core.system(ctx, a, b);
     case 'sleep':
       return memory.reduce(ctx, true);
+    case 'purge':
+      return memory.purge(ctx);
     case 'memory':
       return memory.metrics(ctx);
+    case 'suggest':
+      return services.suggest(a, b);
+    case 'translate':
+      return services.translate(a, b);
+    case 'wallpaper':
+      return services.pickWallpaper(ctx, a);
+    case 'backup':
+      return services.backupProfile(ctx, a);
     case 'network':
       return services.networkInfo(ctx, a, b, c);
     case 'init':

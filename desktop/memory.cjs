@@ -1,6 +1,7 @@
 const { app } = require('electron');
 const { call } = require('./core.cjs');
 const { drop } = require('./browser.cjs');
+
 function watch(v) {
   v.last = Date.now();
   v.edited = false;
@@ -18,17 +19,21 @@ function watch(v) {
     v.edited = false;
   });
 }
+
 async function reduce(ctx, manual = false) {
   if (!ctx.state || (!manual && ctx.state.memoryMode === 'Off') || ctx.items.size) return 0;
   const eligible = (id, v) => {
     const wc = v.webContents;
     const space = ctx.state.spaces.find((s) => s.tabs.some((t) => t.id === id));
+    const tab = space?.tabs.find((t) => t.id === id);
     return (
       space &&
+      tab &&
       !(space.id === ctx.state.active && id === space.current) &&
       v !== ctx.visible &&
+      v !== ctx.splitView &&
       !v.edited &&
-      !space.tabs.find((t) => t.id === id).pin &&
+      !tab.pin &&
       !wc.isDestroyed() &&
       !wc.isLoading() &&
       !wc.isCurrentlyAudible() &&
@@ -38,13 +43,29 @@ async function reduce(ctx, manual = false) {
       )
     );
   };
+  const mode = ctx.state.memoryMode || 'Balanced';
   const tabs = [...ctx.views].map(([id, v]) => ({
     id,
     age: Date.now() - v.last,
     protected: !eligible(id, v),
   }));
   if (!tabs.length) return 0;
-  const selected = await call('sleep', { mode: ctx.state.memoryMode || 'Balanced', manual, tabs });
+  let selected;
+  if (mode === 'Ultra' && !manual) {
+    const candidates = tabs
+      .filter((t) => !t.protected)
+      .sort((a, b) => b.age - a.age);
+    const excess = Math.max(0, tabs.length - 1);
+    selected = candidates
+      .filter((t, i) => i < excess || t.age >= 30_000)
+      .map((t) => t.id);
+  } else {
+    selected = await call('sleep', {
+      mode: mode === 'Ultra' ? 'Maximum' : mode,
+      manual,
+      tabs,
+    });
+  }
   let count = 0;
   for (const id of selected) {
     const v = ctx.views.get(id);
@@ -55,6 +76,28 @@ async function reduce(ctx, manual = false) {
   }
   return count;
 }
+
+async function purge(ctx) {
+  const slept = await reduce(ctx, true);
+  const sessions = [...ctx.sessions.values(), ...(ctx.cleanSessions ? ctx.cleanSessions.values() : [])];
+  await Promise.all(
+    sessions.map(async (ses) => {
+      try {
+        await ses.clearCache();
+      } catch {}
+      try {
+        if (typeof ses.clearCodeCaches === 'function') await ses.clearCodeCaches({});
+      } catch {}
+    }),
+  );
+  if (global.gc) {
+    try {
+      global.gc();
+    } catch {}
+  }
+  return { slept, memory: metrics(ctx).memory };
+}
+
 function monitor(ctx) {
   let debounce;
   function check() {
@@ -70,11 +113,15 @@ function monitor(ctx) {
     clearInterval(interval);
   });
 }
+
 function metrics(ctx) {
   const all = app.getAppMetrics();
   return {
-    memory: Math.round(all.reduce((s, p) => s + p.memory.privateBytes, 0) / 1024),
+    memory: Math.round(
+      all.reduce((s, p) => s + (p.memory.privateBytes || p.memory.workingSetSize || 0), 0) / 1024,
+    ),
     live: ctx.views.size,
   };
 }
-module.exports = { watch, reduce, monitor, metrics };
+
+module.exports = { watch, reduce, purge, monitor, metrics };

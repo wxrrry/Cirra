@@ -97,8 +97,10 @@ function App() {
     let root = document.documentElement;
     root.classList.toggle('static', !state.motion);
     root.classList.toggle('night', s.dark);
+    const leftOffset = (state.compact ? 56 : 72) + (state.verticalTabs ? 220 : 0);
     for (const [k, v] of Object.entries({
       rail: state.compact ? '56px' : '72px',
+      leftOffset: leftOffset + 'px',
       accent: s.accent || theme()?.accent || accents[s.theme],
       font: '"' + state.font + '",sans-serif',
       glass: 'rgba(170,190,181,' + state.opacity * 0.0018 + ')',
@@ -106,14 +108,16 @@ function App() {
     }))
       root.style.setProperty('--' + k, v);
     if (site && !r) ui.runtime[t.id] = { loading: true };
-    if (r && !overlay) delete r.preview;
+    for (const [rid, entry] of Object.entries(ui.runtime)) {
+      if ((rid !== t.id || !overlay) && entry?.preview) delete entry.preview;
+    }
     api(
       'view',
       s.id,
       t.id,
       site ? t.url : '',
       !overlay && !r?.error,
-      state.compact ? 56 : 72,
+      leftOffset,
       !!t.clean,
       splitTab?.id || '',
       splitTab?.url || '',
@@ -131,6 +135,7 @@ function App() {
     overlay,
     !!r?.error,
     state.compact,
+    state.verticalTabs,
     state.opacity,
     state.font,
     state.motion,
@@ -179,6 +184,60 @@ function App() {
       {ui.modal && <Editor />}
       {ui.palette && <Palette />}
       {ui.find.open && <FindBar />}
+      {ui.hoverTab && !overlay && (
+        <div
+          className="tab-preview"
+          style={{
+            left: Math.min(innerWidth - 260, Math.max(12, ui.hoverTab.x)),
+            top: ui.hoverTab.y,
+          }}
+        >
+          <strong className="cut">{ui.hoverTab.tab.home ? tr('tab.new') : ui.hoverTab.tab.name}</strong>
+          {ui.hoverTab.tab.url && <small className="cut">{domain(ui.hoverTab.tab.url)}</small>}
+          <div className="chips" style={{ marginTop: 4 }}>
+            {ui.hoverTab.tab.url && !ui.hoverTab.tab.home && !ui.runtime[ui.hoverTab.tab.id] && ui.hoverTab.tab !== t && (
+              <span className="ext-perm">{tr('tab.sleeping')}</span>
+            )}
+            {ui.runtime[ui.hoverTab.tab.id]?.audible && (
+              <span className="ext-perm">{tr('tab.playing')}</span>
+            )}
+            {ui.runtime[ui.hoverTab.tab.id]?.muted && (
+              <span className="ext-perm">{tr('tab.muted')}</span>
+            )}
+            {ui.hoverTab.tab.clean && <span className="ext-perm">{tr('nav.noExt')}</span>}
+          </div>
+        </div>
+      )}
+      {ui.translation && (
+        <div className="translate-card" role="dialog" aria-label={tr('tr.title')}>
+          <div className="row">
+            <strong className="grow">
+              {tr('tr.title')}
+              {ui.translation.detectedLang ? ` (${ui.translation.detectedLang})` : ''}
+            </strong>
+            <button
+              className="chip"
+              onClick={async () => {
+                await api('copy', ui.translation!.translated);
+                toast(tr('tr.copied'));
+              }}
+            >
+              {tr('tr.copy')}
+            </button>
+            <button
+              className="icon"
+              aria-label={tr('panel.close')}
+              onClick={() => {
+                ui.translation = null;
+                update(false);
+              }}
+            >
+              <XIcon size={16} />
+            </button>
+          </div>
+          <p>{ui.translation.translated}</p>
+        </div>
+      )}
       {ui.menu && (
         <div
           className="veil"
@@ -440,7 +499,13 @@ function handle(type: string, d: any) {
     update(false);
   }
   if (type === 'shield' && d?.host) {
+    const keys = Object.keys(ui.shieldCounts);
+    if (keys.length > 200 && !(d.host in ui.shieldCounts)) delete ui.shieldCounts[keys[0]];
     ui.shieldCounts[d.host] = (ui.shieldCounts[d.host] || 0) + 1;
+    update(false);
+  }
+  if (type === 'translation' && d?.translated) {
+    ui.translation = d;
     update(false);
   }
   if (type === 'updateProgress') {

@@ -1,4 +1,5 @@
 const { WebContentsView, Menu, clipboard, dialog, app } = require('electron');
+const fs = require('node:fs');
 const path = require('node:path');
 
 const STALL_MS = 18000;
@@ -220,7 +221,24 @@ function makeView(ctx, sid, id, url, clean = false) {
     if (p.mediaType === 'image')
       items.push({ label: 'Copy image', click: () => wc.copyImageAt(p.x, p.y) });
     if (p.isEditable) items.push({ label: 'Cut', click: () => wc.cut() });
-    if (p.selectionText) items.push({ label: 'Copy', click: () => wc.copy() });
+    if (p.selectionText) {
+      items.push({ label: 'Copy', click: () => wc.copy() });
+      const sel = p.selectionText.trim().slice(0, 1500);
+      if (sel) {
+        items.push({
+          label: 'Translate selection',
+          click: async () => {
+            try {
+              const target = (ctx.state?.locale || 'ru').split('-')[0];
+              const res = await services.translate(sel, target);
+              ctx.send('translation', res);
+            } catch {
+              ctx.send('toast', 'Could not translate text.');
+            }
+          },
+        });
+      }
+    }
     if (p.isEditable) items.push({ label: 'Paste', click: () => wc.paste() });
     if (items.length) items.push({ type: 'separator' });
     items.push(
@@ -285,11 +303,14 @@ function show(ctx, sid, id, url, visible, rail, clean = false, splitId = '', spl
         old.webContents
           .capturePage()
           .then((image) => {
-            if (!ctx.visible && !old.webContents.isDestroyed() && !image.isEmpty())
+            if (!ctx.visible && !old.webContents.isDestroyed() && !image.isEmpty()) {
+              const sz = image.getSize();
+              const scaled = sz.width > 960 ? image.resize({ width: 960 }) : image;
               ctx.send('preview', {
                 id,
-                src: 'data:image/jpeg;base64,' + image.toJPEG(78).toString('base64'),
+                src: 'data:image/jpeg;base64,' + scaled.toJPEG(65).toString('base64'),
               });
+            }
           })
           .catch(() => {});
       }
@@ -309,7 +330,7 @@ function show(ctx, sid, id, url, visible, rail, clean = false, splitId = '', spl
     ctx.win.contentView.addChildView(splitNext);
   }
 
-  ctx.rail = rail === 56 ? 56 : 72;
+  ctx.rail = Math.max(56, Math.min(360, Number(rail) || 72));
   resize(ctx);
 }
 
@@ -325,7 +346,11 @@ function drop(ctx, id) {
     ctx.splitView = null;
   }
   ctx.views.delete(id);
-  if (!view.webContents.isDestroyed()) view.webContents.close({ waitForBeforeUnload: false });
+  const wc = view.webContents;
+  if (!wc.isDestroyed()) {
+    wc.removeAllListeners();
+    wc.close({ waitForBeforeUnload: false });
+  }
 }
 
 async function action(ctx, id, cmd, arg) {
@@ -353,6 +378,83 @@ async function action(ctx, id, cmd, arg) {
   } else if (cmd === 'devtools') {
     if (wc.isDevToolsOpened()) wc.closeDevTools();
     else wc.openDevTools({ mode: 'detach' });
+  } else if (cmd === 'pip') {
+    await wc
+      .executeJavaScript(
+        `(() => {
+          if (document.pictureInPictureElement) { document.exitPictureInPicture(); return 'exit'; }
+          const vids = [...document.querySelectorAll('video')].filter(v => v.readyState >= 1);
+          if (!vids.length) return 'none';
+          vids.sort((a,b) => (b.clientWidth * b.clientHeight) - (a.clientWidth * a.clientHeight));
+          vids[0].requestPictureInPicture();
+          return 'enter';
+        })()`,
+        true,
+      )
+      .then((res) => {
+        if (res === 'none') ctx.send('toast', 'No video found on this page.');
+      })
+      .catch(() => ctx.send('toast', 'Picture-in-Picture is unavailable for this video.'));
+  } else if (cmd === 'screenshot') {
+    try {
+      const img = await wc.capturePage();
+      if (arg === 'copy') {
+        clipboard.writeImage(img);
+        ctx.send('toast', 'Screenshot copied');
+        return true;
+      }
+      const { filePath } = await dialog.showSaveDialog(ctx.win, {
+        defaultPath: path.join(app.getPath('downloads'), 'Cirra-Screenshot.png'),
+        filters: [{ name: 'PNG Image', extensions: ['png'] }],
+      });
+      if (filePath) {
+        fs.writeFileSync(filePath, img.toPNG());
+        ctx.send('toast', 'Screenshot saved');
+        return true;
+      }
+    } catch {
+      ctx.send('toast', 'Could not capture screenshot.');
+    }
+    return false;
+  } else if (cmd === 'reader') {
+    return wc.executeJavaScript(
+      `(() => {
+        const id = '__cirra_reader_overlay__';
+        const existing = document.getElementById(id);
+        if (existing) { existing.remove(); return false; }
+        const src = document.querySelector('article') || document.querySelector('main') || document.body;
+        const paras = [...src.querySelectorAll('h1,h2,h3,p,blockquote,li')]
+          .map(el => ({ tag: el.tagName.toLowerCase(), text: (el.innerText || '').trim() }))
+          .filter(x => x.text.length > (x.tag.startsWith('h') ? 2 : 30))
+          .slice(0, 220);
+        const root = document.createElement('div');
+        root.id = id;
+        root.style.cssText = 'position:fixed;inset:0;z-index:2147483647;overflow:auto;background:#101718;color:#f2efe6;font:18px/1.72 Georgia,serif;padding:48px 24px 96px;';
+        const box = document.createElement('div');
+        box.style.cssText = 'max-width:720px;margin:0 auto;';
+        const btn = document.createElement('button');
+        btn.textContent = '× Close Reader';
+        btn.style.cssText = 'position:fixed;top:18px;right:24px;padding:8px 14px;border-radius:999px;border:1px solid #ffffff28;background:#1b2829;color:#f2efe6;font:13px sans-serif;cursor:pointer;';
+        btn.onclick = () => root.remove();
+        root.appendChild(btn);
+        const title = document.createElement('h1');
+        title.textContent = document.title;
+        title.style.cssText = 'font:600 32px/1.25 -apple-system,Segoe UI,sans-serif;margin:0 0 28px;color:#d7c9a6;';
+        box.appendChild(title);
+        for (const item of paras) {
+          const el = document.createElement(item.tag === 'li' ? 'p' : item.tag);
+          el.textContent = item.tag === 'li' ? '• ' + item.text : item.text;
+          el.style.cssText = item.tag.startsWith('h')
+            ? 'font:600 22px/1.35 -apple-system,Segoe UI,sans-serif;margin:26px 0 10px;color:#fff;'
+            : 'margin:0 0 16px;';
+          box.appendChild(el);
+        }
+        root.appendChild(box);
+        document.body.appendChild(root);
+        return true;
+      })()`,
+      true,
+    );
   } else if (cmd === 'save') {
     const { filePath } = await dialog.showSaveDialog(ctx.win, {
       defaultPath: path.join(app.getPath('downloads'), 'Page.mhtml'),

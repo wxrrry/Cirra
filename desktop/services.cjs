@@ -347,6 +347,7 @@ function download(ctx, sid, item) {
   }
   ctx.items.set(id, item);
   ctx.downloads.unshift(d);
+  if (ctx.downloads.length > 200) ctx.downloads.length = 200;
   function notify() {
     ctx.send('downloads', ctx.downloads);
   }
@@ -893,6 +894,96 @@ async function installUpdate(ctx, downloadUrl) {
   return { launched: false, path: dest };
 }
 
+async function suggest(query, engine = 'Google') {
+  const q = String(query || '').trim().slice(0, 120);
+  if (q.length < 2) return [];
+  const enc = encodeURIComponent(q);
+  const url =
+    engine === 'Yandex'
+      ? `https://suggest.yandex.ru/suggest-ya.cgi?v=4&part=${enc}`
+      : engine === 'DuckDuckGo'
+        ? `https://duckduckgo.com/ac/?q=${enc}&type=list`
+        : `https://suggestqueries.google.com/complete/search?client=firefox&q=${enc}`;
+  try {
+    const res = await net.fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(2500) });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const list = Array.isArray(data?.[1]) ? data[1] : [];
+    return list.filter((s) => typeof s === 'string').slice(0, 6);
+  } catch {
+    return [];
+  }
+}
+
+async function translate(text, targetLang = 'ru') {
+  const source = String(text || '').trim().slice(0, 1500);
+  if (!source) return { source: '', translated: '', detectedLang: '' };
+  const tl = String(targetLang || 'ru').split('-')[0].toLowerCase() || 'ru';
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(source)}`;
+  const res = await net.fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(6000) });
+  if (!res.ok) throw Error('Translation service unavailable');
+  const data = await res.json();
+  const translated = Array.isArray(data?.[0])
+    ? data[0].map((seg) => (Array.isArray(seg) ? seg[0] || '' : '')).join('')
+    : '';
+  return {
+    source,
+    translated: translated || source,
+    detectedLang: typeof data?.[2] === 'string' ? data[2] : '',
+  };
+}
+
+async function pickWallpaper(ctx, spaceId) {
+  if (!spaceId || !/^[-a-f0-9]{36}$/.test(spaceId)) throw Error('Invalid space');
+  const { filePaths } = await dialog.showOpenDialog(ctx.win, {
+    filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+    properties: ['openFile'],
+  });
+  if (!filePaths.length) return null;
+  const src = filePaths[0];
+  if (fs.statSync(src).size > 6 * 1024 * 1024) throw Error('Image exceeds 6 MB');
+  const ext = path.extname(src).toLowerCase() || '.png';
+  const dir = path.join(app.getPath('userData'), 'wallpapers');
+  fs.mkdirSync(dir, { recursive: true });
+  const dest = path.join(dir, spaceId + ext);
+  fs.copyFileSync(src, dest);
+  return require('node:url').pathToFileURL(dest).href + '?v=' + Date.now();
+}
+
+async function backupProfile(ctx, cmd) {
+  if (ctx.private) throw Error('Not available in private browsing');
+  if (cmd === 'export') {
+    const { filePath } = await dialog.showSaveDialog(ctx.win, {
+      defaultPath: path.join(app.getPath('documents'), 'Cirra-Backup.cirra'),
+      filters: [{ name: 'Cirra Profile Backup', extensions: ['cirra', 'json'] }],
+    });
+    if (!filePath) return null;
+    const payload = {
+      format: 'cirra-backup',
+      version: app.getVersion(),
+      exportedAt: Date.now(),
+      state: ctx.state,
+    };
+    fs.writeFileSync(filePath, JSON.stringify(payload, null, 2), 'utf8');
+    return { exported: true, path: filePath };
+  }
+  if (cmd === 'import') {
+    const { filePaths } = await dialog.showOpenDialog(ctx.win, {
+      filters: [{ name: 'Cirra Profile Backup', extensions: ['cirra', 'json'] }],
+      properties: ['openFile'],
+    });
+    if (!filePaths.length) return null;
+    if (fs.statSync(filePaths[0]).size > 16 * 1024 * 1024) throw Error('File too large');
+    const parsed = JSON.parse(fs.readFileSync(filePaths[0], 'utf8'));
+    const nextState = parsed?.state || parsed;
+    if (!nextState || !Array.isArray(nextState.spaces) || !nextState.spaces.length) {
+      throw Error('Invalid Cirra backup file');
+    }
+    return { imported: true, state: nextState };
+  }
+  throw Error('Unsupported backup command');
+}
+
 module.exports = {
   getSession,
   getCleanSession,
@@ -912,5 +1003,9 @@ module.exports = {
   checkUpdate,
   installUpdate,
   fetchFavicon,
+  suggest,
+  translate,
+  pickWallpaper,
+  backupProfile,
   bookmarks,
 };

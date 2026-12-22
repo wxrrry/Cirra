@@ -199,10 +199,39 @@ function Appearance() {
           </button>
         ))}
       </div>
-      <button className="chip" onClick={() => modal('Theme')}>
-        <Plus size={17} />
-        Custom theme
-      </button>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <button className="chip" onClick={() => modal('Theme')}>
+          <Plus size={17} />
+          Custom theme
+        </button>
+        <button
+          className="chip"
+          onClick={async () => {
+            try {
+              const src = await api('wallpaper', s.id);
+              if (src) {
+                s.wallpaper = src;
+                update();
+              }
+            } catch (e) {
+              toast(String(e).split('Error: ').pop() || 'Error');
+            }
+          }}
+        >
+          {tr('app.customWall')}
+        </button>
+        {s.wallpaper && (
+          <button
+            className="chip"
+            onClick={() => {
+              s.wallpaper = '';
+              update();
+            }}
+          >
+            {tr('app.resetWall')}
+          </button>
+        )}
+      </div>
       <Range obj={s} name="brightness" label="Brightness" min={40} max={140} />
       <Checkbox obj={s} name="dark" label="Dark appearance" />
     </>
@@ -858,6 +887,42 @@ function Menu() {
       <Private />
       {active().url && !active().home && (
         <>
+          <button
+            className="entry"
+            onClick={() => {
+              api('action', active().id, 'screenshot', 'copy');
+              panel('');
+            }}
+          >
+            {tr('act.shotCopy')}
+          </button>
+          <button
+            className="entry"
+            onClick={() => {
+              api('action', active().id, 'screenshot', 'save');
+              panel('');
+            }}
+          >
+            {tr('act.shotSave')}
+          </button>
+          <button
+            className="entry"
+            onClick={() => {
+              api('action', active().id, 'reader');
+              panel('');
+            }}
+          >
+            {tr('act.reader')}
+          </button>
+          <button
+            className="entry"
+            onClick={() => {
+              api('action', active().id, 'pip');
+              panel('');
+            }}
+          >
+            {tr('act.pip')}
+          </button>
           <button
             className="entry"
             onClick={() => {

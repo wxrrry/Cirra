@@ -22,12 +22,16 @@ namespace Cirra.Installer
         {
             string silentDir = null;
             bool silent = false;
+            bool uninstall = false;
             bool desktop = true;
             bool startMenu = true;
 
             foreach (var a in args)
             {
-                if (a.Equals("/S", StringComparison.OrdinalIgnoreCase) ||
+                if (a.Equals("--uninstall", StringComparison.OrdinalIgnoreCase) ||
+                    a.Equals("/UNINSTALL", StringComparison.OrdinalIgnoreCase))
+                    uninstall = true;
+                else if (a.Equals("/S", StringComparison.OrdinalIgnoreCase) ||
                     a.Equals("--silent", StringComparison.OrdinalIgnoreCase) ||
                     a.Equals("/UPDATE", StringComparison.OrdinalIgnoreCase))
                     silent = true;
@@ -41,6 +45,14 @@ namespace Cirra.Installer
                     startMenu = false;
                 else if (a.Equals("/STARTMENU", StringComparison.OrdinalIgnoreCase))
                     startMenu = true;
+            }
+
+            if (uninstall)
+            {
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Application.Run(new UninstallForm());
+                return 0;
             }
 
             if (silent)
@@ -174,6 +186,16 @@ namespace Cirra.Installer
             }
 
             var exePath = Path.Combine(targetDir, "Cirra.exe");
+            try
+            {
+                var self = Assembly.GetEntryAssembly().Location;
+                var uninst = Path.Combine(targetDir, "Cirra-Uninstaller.exe");
+                if (!string.Equals(Path.GetFullPath(self), Path.GetFullPath(uninst), StringComparison.OrdinalIgnoreCase))
+                {
+                    File.Copy(self, uninst, true);
+                }
+            }
+            catch { }
             report(91, "Creating shortcuts...");
             if (desktopShortcut)
             {
@@ -239,13 +261,57 @@ namespace Cirra.Installer
                         ukey.SetValue("Publisher", "wxrrry");
                         ukey.SetValue("InstallLocation", targetDir);
                         ukey.SetValue("DisplayIcon", exePath + ",0");
-                        ukey.SetValue("UninstallString", "cmd.exe /c rmdir /s /q \"" + targetDir + "\"");
+                        ukey.SetValue("UninstallString", "\"" + Path.Combine(targetDir, "Cirra-Uninstaller.exe") + "\" --uninstall");
                         ukey.SetValue("NoModify", 1, RegistryValueKind.DWord);
                         ukey.SetValue("NoRepair", 1, RegistryValueKind.DWord);
                     }
                 }
             }
             catch { }
+        }
+
+        internal static void PerformUninstall(string targetDir, bool removeProfile)
+        {
+            KillRunning("Cirra");
+            KillRunning("cirra-core");
+            Thread.Sleep(300);
+
+            try
+            {
+                var desk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Cirra.lnk");
+                if (File.Exists(desk)) File.Delete(desk);
+            }
+            catch { }
+            try
+            {
+                var sm = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs", "Cirra.lnk");
+                if (File.Exists(sm)) File.Delete(sm);
+            }
+            catch { }
+            try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\App Paths\Cirra.exe", false); } catch { }
+            try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Cirra", false); } catch { }
+
+            if (removeProfile)
+            {
+                try
+                {
+                    var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Cirra");
+                    if (Directory.Exists(profile)) Directory.Delete(profile, true);
+                }
+                catch { }
+            }
+
+            if (!string.IsNullOrEmpty(targetDir) && Directory.Exists(targetDir))
+            {
+                var args = "/c timeout /t 2 /nobreak >nul & rmdir /s /q \"" + targetDir + "\"";
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "cmd.exe",
+                    Arguments = args,
+                    WindowStyle = ProcessWindowStyle.Hidden,
+                    CreateNoWindow = true
+                });
+            }
         }
 
         private static void CreateShortcut(string lnkPath, string targetExe, string workDir)
@@ -643,6 +709,139 @@ namespace Cirra.Installer
                 _pathBox.Enabled = true;
                 _status.Text = "Error: " + ex.Message;
             }
+        }
+    }
+
+    internal sealed class UninstallForm : Form
+    {
+        [DllImport("user32.dll")]
+        private static extern bool ReleaseCapture();
+        [DllImport("user32.dll")]
+        private static extern int SendMessage(IntPtr hWnd, int Msg, int wParam, int lParam);
+
+        private readonly Color _accent = Color.FromArgb(215, 201, 166);
+        private readonly Color _danger = Color.FromArgb(224, 112, 102);
+
+        public UninstallForm()
+        {
+            Text = "Cirra — Uninstall";
+            ClientSize = new Size(560, 320);
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.CenterScreen;
+            BackColor = Color.FromArgb(8, 12, 16);
+            ForeColor = Color.FromArgb(243, 241, 233);
+            Font = new Font("Segoe UI", 9.5f);
+            DoubleBuffered = true;
+
+            MouseDown += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Left && e.Y < 72)
+                {
+                    ReleaseCapture();
+                    SendMessage(Handle, 0xA1, 0x2, 0);
+                }
+            };
+
+            var info = Program.DetectExistingInstall();
+            var dir = info != null && !string.IsNullOrWhiteSpace(info.InstallDir)
+                ? info.InstallDir
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cirra");
+
+            var title = new Label
+            {
+                Text = "UNINSTALL CIRRA",
+                Font = new Font("Segoe UI", 14f, FontStyle.Regular),
+                ForeColor = Color.FromArgb(243, 241, 233),
+                BackColor = Color.Transparent,
+                Location = new Point(34, 28),
+                AutoSize = true
+            };
+
+            var sub = new Label
+            {
+                Text = "Remove Cirra from this computer / Удалить Cirra с этого компьютера",
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = Color.FromArgb(148, 162, 166),
+                BackColor = Color.Transparent,
+                Location = new Point(34, 58),
+                AutoSize = true
+            };
+
+            var card = new Panel
+            {
+                Location = new Point(34, 96),
+                Size = new Size(492, 130),
+                BackColor = Color.FromArgb(14, 22, 27)
+            };
+            card.Paint += (s, e) =>
+            {
+                using (var pen = new Pen(Color.FromArgb(38, 53, 60), 1))
+                    e.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1);
+            };
+
+            var pathLbl = new Label
+            {
+                Text = dir,
+                Font = new Font("Consolas", 9f),
+                ForeColor = _accent,
+                Location = new Point(20, 22),
+                Size = new Size(452, 28)
+            };
+
+            var chkProfile = new CirraToggle("Also delete profile data (%APPDATA%\\Cirra) / Удалить профиль", false)
+            {
+                Location = new Point(20, 72)
+            };
+            card.Controls.AddRange(new Control[] { pathLbl, chkProfile });
+
+            var btnCancel = new Button
+            {
+                Text = "Cancel / Отмена",
+                Location = new Point(196, 250),
+                Size = new Size(150, 40),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(26, 38, 44),
+                ForeColor = Color.FromArgb(243, 241, 233),
+                Cursor = Cursors.Hand
+            };
+            btnCancel.FlatAppearance.BorderColor = Color.FromArgb(62, 82, 88);
+            btnCancel.Click += (s, e) => Close();
+
+            var btnRemove = new Button
+            {
+                Text = "Uninstall / Удалить",
+                Location = new Point(358, 250),
+                Size = new Size(168, 40),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = _danger,
+                ForeColor = Color.FromArgb(12, 10, 10),
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnRemove.FlatAppearance.BorderSize = 0;
+            btnRemove.Click += (s, e) =>
+            {
+                btnRemove.Enabled = false;
+                Program.PerformUninstall(dir, chkProfile.Checked);
+                Close();
+            };
+
+            Controls.AddRange(new Control[] { title, sub, card, btnCancel, btnRemove });
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            base.OnPaintBackground(e);
+            using (var brush = new LinearGradientBrush(
+                ClientRectangle,
+                Color.FromArgb(14, 24, 30),
+                Color.FromArgb(5, 8, 11),
+                135f))
+            {
+                e.Graphics.FillRectangle(brush, ClientRectangle);
+            }
+            using (var pen = new Pen(Color.FromArgb(42, 58, 66), 1))
+                e.Graphics.DrawRectangle(pen, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
         }
     }
 }

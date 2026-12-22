@@ -278,6 +278,29 @@ const ru: Record<string, string> = {
   'dlg.baseTheme': 'Базовая тема',
   'dlg.tint': 'Оттенок',
   'dlg.accent': 'Акцент',
+
+  // 1.7 features
+  'act.pip': 'Картинка в картинке (PiP)',
+  'act.reader': 'Режим чтения',
+  'act.shotCopy': 'Скриншот (в буфер)',
+  'act.shotSave': 'Скриншот (сохранить PNG)',
+  'set.suggestions': 'Живые подсказки поиска в адресной строке',
+  'set.verticalTabs': 'Вертикальные вкладки',
+  'set.backupExport': 'Экспорт профиля Cirra (.cirra)',
+  'set.backupImport': 'Импорт профиля Cirra (.cirra)',
+  'set.backupSaved': 'Резервная копия профиля сохранена',
+  'set.backupLoaded': 'Профиль восстановлен',
+  'app.customWall': 'Загрузить свои обои',
+  'app.resetWall': 'Сбросить обои',
+  'mem.purge': 'Очистить кэш и освободить ОЗУ',
+  'mem.purged': 'Освобождено! Усыплено вкладок: {n} · {mb} МБ',
+  'mem.ultraHint': 'Держит максимум 1 фоновую вкладку и усыпляет неактивные через 30 секунд.',
+  'tr.title': 'Перевод',
+  'tr.copy': 'Копировать',
+  'tr.copied': 'Перевод скопирован',
+  'tab.sleeping': 'Спит',
+  'tab.playing': 'Звук',
+  'tab.muted': 'Без звука',
 };
 
 const en: Record<string, string> = {
@@ -546,6 +569,29 @@ const en: Record<string, string> = {
   'dlg.baseTheme': 'Base theme',
   'dlg.tint': 'Tint',
   'dlg.accent': 'Accent',
+
+  // 1.7 features
+  'act.pip': 'Picture-in-Picture',
+  'act.reader': 'Reader Mode',
+  'act.shotCopy': 'Screenshot (copy)',
+  'act.shotSave': 'Screenshot (save PNG)',
+  'set.suggestions': 'Live search suggestions in address bar',
+  'set.verticalTabs': 'Vertical tabs',
+  'set.backupExport': 'Export Cirra profile (.cirra)',
+  'set.backupImport': 'Import Cirra profile (.cirra)',
+  'set.backupSaved': 'Profile backup saved',
+  'set.backupLoaded': 'Profile restored',
+  'app.customWall': 'Upload custom wallpaper',
+  'app.resetWall': 'Reset wallpaper',
+  'mem.purge': 'Purge cache & free RAM',
+  'mem.purged': 'Freed! Slept {n} tabs · {mb} MiB',
+  'mem.ultraHint': 'Keeps at most 1 background tab and sleeps inactive tabs after 30 seconds.',
+  'tr.title': 'Translation',
+  'tr.copy': 'Copy',
+  'tr.copied': 'Translation copied',
+  'tab.sleeping': 'Sleeping',
+  'tab.playing': 'Audio',
+  'tab.muted': 'Muted',
 };
 
 export function t(key: string, vars?: Record<string, string | number>) {

@@ -98,6 +98,30 @@ export function Palette() {
       ...(active().url && !active().home
         ? [
             {
+              id: 'cmd-reader',
+              label: tr('act.reader'),
+              icon: BookOpen,
+              run: () => api('action', active().id, 'reader'),
+            },
+            {
+              id: 'cmd-pip',
+              label: tr('act.pip'),
+              icon: Columns2,
+              run: () => api('action', active().id, 'pip'),
+            },
+            {
+              id: 'cmd-shot-copy',
+              label: tr('act.shotCopy'),
+              icon: Download,
+              run: () => api('action', active().id, 'screenshot', 'copy'),
+            },
+            {
+              id: 'cmd-shot-save',
+              label: tr('act.shotSave'),
+              icon: Download,
+              run: () => api('action', active().id, 'screenshot', 'save'),
+            },
+            {
               id: 'cmd-devtools',
               label: tr('pal.devtools'),
               sub: 'F12',
@@ -106,6 +130,15 @@ export function Palette() {
             },
           ]
         : []),
+      {
+        id: 'cmd-purge',
+        label: tr('mem.purge'),
+        icon: RefreshCw,
+        run: async () => {
+          const res = await api('purge');
+          toast(tr('mem.purged', { n: res.slept, mb: res.memory }));
+        },
+      },
       { id: 'cmd-import', label: tr('sec.Import'), icon: Download, run: () => panel('Import') },
       { id: 'cmd-settings', label: tr('sec.Settings'), icon: Settings, run: () => panel('Settings') },
     ];

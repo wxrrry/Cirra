@@ -1,5 +1,14 @@
 # Changes / Изменения
 
+## 1.7.0
+
+- **RAM leak fixes & Ultra memory mode**: Chromium process/heap/cache caps (`renderer-process-limit=6`, `max-old-space-size=256`, 64 MB disk cache), `wc.removeAllListeners()` on tab close, 960px Q65 resized previews, cleared unused previews, capped `downloads`/`shieldCounts`/`triedFavicons`, offscreen clock canvas cleanup, visibility-paused clock timer, new **Ultra** memory saver mode (30s sleep, 1 background tab), and **Purge cache & free RAM** button.
+- **Daily browsing essentials**: live search suggestions (Google / Yandex / DuckDuckGo, toggleable in Privacy), **Picture-in-Picture**, **Screenshot** (copy or save PNG), and **Tab Hover Preview** cards.
+- **Productivity**: toggleable **Reader Mode** overlay, **Translate selection** context menu with floating translation card, **custom wallpapers** per Space (stored in `userData/wallpapers/`), and **Vertical Tabs** layout.
+- **Portability & Uninstaller**: 1-file **Profile Backup / Restore** (`.cirra` JSON for Windows ↔ Mac) and a dark **graphical uninstaller** (`Cirra-Uninstaller.exe --uninstall`) with optional profile cleanup.
+
+Устранены утечки ОЗУ и добавлен режим **Ultra**: лимиты памяти Chromium (`renderer-process-limit=6`, `max-old-space-size=256`, кэш 64 МБ), `wc.removeAllListeners()` при закрытии вкладок, сжатые превью, очистка неиспользуемых превью и offscreen-канваса часов, пауза таймера при скрытии окна, лимиты кэшей и кнопка **«Очистить кэш и освободить ОЗУ»**. Добавлены живые подсказки поиска, **Picture-in-Picture**, **скриншоты** (в буфер / PNG), **предпросмотр вкладок при наведении**, **Режим чтения**, **перевод выделенного текста**, **свои обои** для пространств, **вертикальные вкладки**, **бэкап/восстановление профиля `.cirra`** (Windows ↔ Mac) и **графический деинсталлятор** в стиле Cirra.
+
 ## 1.6.0
 
 - **Full browser controls & hotkeys**: Find in page (`Ctrl+F` / `Cmd+F`), Reopen closed tab (`Ctrl+Shift+T` / `Cmd+Shift+T`), per-site Zoom (`Ctrl` + `+` / `-` / `0`), Tab Audio Mute/Unmute (`Ctrl+M` / `Cmd+M` + clickable tab icon), Tab switching (`Ctrl+1..9`), DevTools (`F12` / `Ctrl+Shift+I`), and `Inspect element` in context menu.

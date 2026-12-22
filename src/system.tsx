@@ -394,32 +394,46 @@ export function Memory() {
             update();
           }}
         >
-          {['Off', 'Balanced', 'Maximum'].map((k) => (
+          {['Off', 'Balanced', 'Maximum', 'Ultra'].map((k) => (
             <option key={k}>{k}</option>
           ))}
         </select>
       </label>
       <p>
-        {state.memoryMode === 'Balanced'
-          ? 'Keeps up to three eligible pages in memory and sleeps inactive tabs after 10 minutes.'
-          : state.memoryMode === 'Maximum'
-            ? 'Keeps up to two eligible pages in memory and sleeps inactive tabs after a minute.'
-            : 'Automatic sleep is off.'}
+        {state.memoryMode === 'Ultra'
+          ? tr('mem.ultraHint')
+          : state.memoryMode === 'Balanced'
+            ? 'Keeps up to three eligible pages in memory and sleeps inactive tabs after 10 minutes.'
+            : state.memoryMode === 'Maximum'
+              ? 'Keeps up to two eligible pages in memory and sleeps inactive tabs after a minute.'
+              : 'Automatic sleep is off.'}
       </p>
       <p>
         Sleeping tabs reload from their URL. Unsaved page state, scroll position and navigation history
         may be lost. Pin important tabs to keep them awake.
       </p>
-      <button
-        className="primary"
-        onClick={async () => {
-          let n = await api('sleep');
-          set(await api('memory'));
-          toast(n + ' tabs put to sleep');
-        }}
-      >
-        Sleep inactive tabs
-      </button>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <button
+          className="primary"
+          onClick={async () => {
+            let n = await api('sleep');
+            set(await api('memory'));
+            toast(n + ' tabs put to sleep');
+          }}
+        >
+          Sleep inactive tabs
+        </button>
+        <button
+          className="chip"
+          onClick={async () => {
+            const res = await api('purge');
+            set(await api('memory'));
+            toast(tr('mem.purged', { n: res.slept, mb: res.memory }));
+          }}
+        >
+          {tr('mem.purge')}
+        </button>
+      </div>
     </>
   );
 }

@@ -1488,3 +1488,73 @@ h3 {
 .tab-audio:hover {
   background: #ffffff20;
 }
+
+/* 1.7 Vertical tabs, hover preview, translation card */
+.vtabs {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: var(--rail);
+  width: 220px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 10px 16px;
+  gap: 8px;
+  border-right: 1px solid #ffffff12;
+  background: #0c1718c8;
+  backdrop-filter: blur(24px);
+}
+.vtabs-list {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.vtabs .tab {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  border-radius: 10px;
+  padding: 0 8px;
+}
+.vtabs-new {
+  width: 100%;
+  justify-content: center;
+}
+header {
+  margin-left: var(--leftOffset, var(--rail));
+}
+main {
+  left: var(--leftOffset, var(--rail));
+}
+.tab-preview {
+  position: fixed;
+  z-index: 11;
+  width: 240px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.translate-card {
+  position: fixed;
+  right: 28px;
+  bottom: 28px;
+  z-index: 11;
+  width: min(380px, calc(100vw - 100px));
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}

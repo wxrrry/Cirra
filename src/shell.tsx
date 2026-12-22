@@ -30,6 +30,8 @@ import {
   ShieldOff,
   Columns2,
   Command,
+  PictureInPicture2,
+  BookOpenText,
 } from 'lucide-react';
 import {
   active,
@@ -136,12 +138,37 @@ function Address() {
   const t = active(),
     url = t.home ? '' : t.url;
   const [q, set] = useState(url),
-    [idx, pick] = useState(-1);
+    [idx, pick] = useState(-1),
+    [live, setLive] = useState<string[]>([]);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
     set(url);
     pick(-1);
+    setLive([]);
   }, [url, t.id, ui.focus]);
+  useEffect(() => {
+    if (!ui.focus || !state.suggestions) {
+      setLive([]);
+      return;
+    }
+    const query = q.trim();
+    if (!query || query === url || query.length < 2 || /^https?:\/\//i.test(query)) {
+      setLive([]);
+      return;
+    }
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      api('suggest', query, state.engine)
+        .then((list) => {
+          if (alive && Array.isArray(list)) setLive(list);
+        })
+        .catch(() => {});
+    }, 180);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [q, url, ui.focus, state.suggestions, state.engine]);
   useEffect(() => {
     if (!ui.focusAddress) return;
     let raf = requestAnimationFrame(() => {
@@ -153,7 +180,7 @@ function Address() {
     });
     return () => cancelAnimationFrame(raf);
   }, [ui.focusAddress]);
-  const suggestions = !ui.focus
+  const localSuggestions = !ui.focus
     ? []
     : [
         ...new Map(
@@ -163,7 +190,18 @@ function Address() {
             )
             .map((l) => [l.url, l]),
         ).values(),
-      ].slice(0, 6);
+      ].slice(0, 5);
+  const suggestions = !ui.focus
+    ? []
+    : [
+        ...localSuggestions,
+        ...live.map((text) => ({
+          id: 'live:' + text,
+          name: text,
+          url: resolve(text),
+          live: true,
+        })),
+      ].slice(0, 8);
   function leave() {
     ui.focus = false;
     update(false);
@@ -266,12 +304,20 @@ function Address() {
               </Btn>
             )}
             {host && (
-              <Btn
-                label={shieldOn ? tr('shield.on', { n: blocked }) : tr('shield.off')}
-                onClick={() => toggleShieldSite(host)}
-              >
-                {shieldOn ? <Shield size={16} color="#97dbce" /> : <ShieldOff size={16} />}
-              </Btn>
+              <>
+                <Btn label={tr('act.reader')} onClick={() => api('action', t.id, 'reader')}>
+                  <BookOpenText size={16} />
+                </Btn>
+                <Btn label={tr('act.pip')} onClick={() => api('action', t.id, 'pip')}>
+                  <PictureInPicture2 size={16} />
+                </Btn>
+                <Btn
+                  label={shieldOn ? tr('shield.on', { n: blocked }) : tr('shield.off')}
+                  onClick={() => toggleShieldSite(host)}
+                >
+                  {shieldOn ? <Shield size={16} color="#97dbce" /> : <ShieldOff size={16} />}
+                </Btn>
+              </>
             )}
           </>
         );
@@ -349,8 +395,53 @@ export function Toolbar() {
     document.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [t.id]);
   return (
+    <>
+    {state.verticalTabs && (
+      <div className="vtabs glass">
+        <div className="vtabs-list">
+          {s.tabs.map((a) => (
+            <div
+              key={a.id}
+              {...drag(s.tabs, a, sortTabs)}
+              className={'tab ' + (t === a ? 'active ' : '') + (a.url && !a.home && !ui.runtime[a.id] && a !== t ? 'sleeping' : '')}
+              onContextMenu={(e) => tabMenu(e, a)}
+              onClick={() => showTab(a)}
+            >
+              <Icon l={a.home ? { ...a, url: '' } : a} size={17} />
+              <span className="grow cut">{a.home ? tr('tab.new') : a.name}</span>
+              {(ui.runtime[a.id]?.audible || ui.runtime[a.id]?.muted) && (
+                <button
+                  type="button"
+                  className="tab-audio"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    api('action', a.id, 'mute');
+                  }}
+                >
+                  {ui.runtime[a.id]?.muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                </button>
+              )}
+              <Btn
+                label={tr('tab.close')}
+                onClick={(e: any) => {
+                  e.stopPropagation();
+                  close(a);
+                }}
+              >
+                <X size={14} />
+              </Btn>
+            </div>
+          ))}
+        </div>
+        <button className="chip vtabs-new" onClick={() => add()}>
+          <Plus size={15} />
+          {tr('nav.newTab')}
+        </button>
+      </div>
+    )}
     <header>
       <div className="strip">
+        {!state.verticalTabs && (
         <div className="tabs" onWheel={(e) => (e.currentTarget.scrollLeft += e.deltaY)}>
           {s.tabs.map((a) => (
             <div
@@ -364,7 +455,21 @@ export function Toolbar() {
               }
               title={[a.group, a.home ? tr('tab.new') : a.name].filter(Boolean).join(' · ')}
               onContextMenu={(e) => tabMenu(e, a)}
-              onClick={() => showTab(a)}
+              onMouseEnter={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                ui.hoverTab = { tab: a, x: rect.left, y: rect.bottom + 6 };
+                update(false);
+              }}
+              onMouseLeave={() => {
+                if (ui.hoverTab?.tab.id === a.id) {
+                  ui.hoverTab = null;
+                  update(false);
+                }
+              }}
+              onClick={() => {
+                ui.hoverTab = null;
+                showTab(a);
+              }}
               onAuxClick={(e) => {
                 if (e.button === 1) close(a);
               }}
@@ -412,6 +517,7 @@ export function Toolbar() {
             </div>
           ))}
         </div>
+        )}
         <Btn label={tr('nav.newTab')} onClick={() => add()}>
           <Plus size={21} />
         </Btn>
@@ -501,5 +607,6 @@ export function Toolbar() {
         </Btn>
       </div>
     </header>
+    </>
   );
 }

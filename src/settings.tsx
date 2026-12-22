@@ -149,6 +149,40 @@ export function Preferences() {
             )}
           />
           <Checkbox name="h12" label={tr('set.h12')} />
+          {!ui.private && (
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <button
+                className="chip"
+                onClick={async () => {
+                  try {
+                    const res = await api('backup', 'export');
+                    if (res?.exported) toast(tr('set.backupSaved'));
+                  } catch (e) {
+                    toast(String(e).split('Error: ').pop() || 'Error');
+                  }
+                }}
+              >
+                {tr('set.backupExport')}
+              </button>
+              <button
+                className="chip"
+                onClick={async () => {
+                  try {
+                    const res = await api('backup', 'import');
+                    if (res?.imported && res.state) {
+                      Object.assign(state, res.state);
+                      update();
+                      toast(tr('set.backupLoaded'));
+                    }
+                  } catch (e) {
+                    toast(String(e).split('Error: ').pop() || 'Error');
+                  }
+                }}
+              >
+                {tr('set.backupImport')}
+              </button>
+            </div>
+          )}
           <Jump to="Spaces" label={tr('sec.Spaces')} />
           <p>
             Cirra {appShortVersion} · {ui.private ? tr('nav.private') : current().name}
@@ -170,6 +204,7 @@ export function Preferences() {
             {tr('set.replay')}
           </button>
           <Checkbox name="compact" label={tr('set.compact')} />
+          <Checkbox name="verticalTabs" label={tr('set.verticalTabs')} />
           <Choice
             name="font"
             label={tr('set.font')}
@@ -248,6 +283,7 @@ export function Preferences() {
         <>
           <Private />
           <Checkbox name="shield" label={tr('set.shield')} />
+          <Checkbox name="suggestions" label={tr('set.suggestions')} />
           <Jump to="Vault" label={tr('set.passwordsPerms')} />
           <Checkbox name="cookies" label={tr('set.cookies')} />
           <Checkbox name="analytics" label={tr('set.analytics')} />

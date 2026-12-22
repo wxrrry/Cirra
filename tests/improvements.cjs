@@ -229,6 +229,17 @@ let app;
   await p.locator('.palette').waitFor({ state: 'hidden' });
   console.log('PASS Cirra Shield, proxy switching, and Command Palette');
 
+  // 9. Verify Reader Mode toggle & purge RAM (sleeps inactive tabs & clears cache)
+  const activeTabId = (await p.evaluate(() => window.cirra.call('init'))).state.spaces[0].tabs.find((t) => t.url)?.id;
+  assert.ok(activeTabId, 'Expected an open web tab');
+  const readerOn = await p.evaluate((tid) => window.cirra.call('action', tid, 'reader'), activeTabId);
+  assert.equal(readerOn, true, 'Expected Reader Mode overlay to activate');
+  const readerOff = await p.evaluate((tid) => window.cirra.call('action', tid, 'reader'), activeTabId);
+  assert.equal(readerOff, false, 'Expected Reader Mode overlay to close on toggle');
+  const purgeRes = await p.evaluate(() => window.cirra.call('purge'));
+  assert.ok(purgeRes.slept >= 1 && purgeRes.memory > 0, 'Expected purge to sleep inactive tab & report RAM');
+  console.log('PASS Reader Mode toggle & RAM purge (slept=' + purgeRes.slept + ', mem=' + purgeRes.memory + ' MiB)');
+
   console.log('ALL IMPROVEMENTS TESTS PASSED');
 })()
   .catch((e) => {

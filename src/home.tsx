@@ -37,14 +37,17 @@ import { t as tr } from './i18n';
 export function Sky() {
   const s = current(),
     custom = theme(s),
-    idx = custom?.base ?? s.theme;
+    idx = custom?.base ?? s.theme,
+    bgImg = s.wallpaper ? `url("${s.wallpaper}")` : thumb(idx);
   return (
     <>
       <div
-        key={idx}
+        key={s.wallpaper || idx}
         className="sky"
         style={{
-          backgroundImage: thumb(idx),
+          backgroundImage: bgImg,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
           filter: 'brightness(' + (s.brightness / 100) * (s.dark ? 0.48 : 1) + ')',
         }}
       />

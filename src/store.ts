@@ -70,6 +70,7 @@ export const space = (name = 'Personal', theme = 0, icon = 'Orbit') => {
     theme,
     icon,
     accent: '',
+    wallpaper: '',
     brightness: 100,
     dark: false,
     tabs: [tab],
@@ -111,6 +112,8 @@ export const state = {
   zooms: {} as Record<string, number>,
   proxyMode: 'system' as 'system' | 'direct' | 'custom',
   proxyRules: '',
+  suggestions: true,
+  verticalTabs: false,
   weather: true,
   city: null as null | { name: string; lat: number; lon: number },
   fahrenheit: false,
@@ -175,6 +178,8 @@ export const ui = {
   closedTabs: [] as Array<{ spaceId: string; url: string; name: string; icon?: string }>,
   shieldCounts: {} as Record<string, number>,
   updateProgress: -1,
+  translation: null as null | { source: string; translated: string; detectedLang: string },
+  hoverTab: null as null | { tab: Tab; x: number; y: number },
   updateInfo: null as null | {
     available: boolean;
     currentVersion: string;
@@ -459,6 +464,7 @@ export const favicon = (l: { url: string; icon?: string }) =>
 
 const triedFavicons = new Set<string>();
 export async function hydrateFavicons(items: Array<{ url: string; icon?: string }>) {
+  if (triedFavicons.size > 500) triedFavicons.clear();
   const targets = items.filter((item) => item.url && !favicon(item) && !triedFavicons.has(item.url));
   if (!targets.length) return;
   let changed = false;
