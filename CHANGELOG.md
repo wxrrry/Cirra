@@ -1,5 +1,17 @@
 # Changes / Изменения
 
+## 1.2.0
+
+- Clean standard Chrome `User-Agent` (strips `Cirra/` and `Electron/` tokens) and weighted OS `Accept-Language` header to prevent first-search CAPTCHAs, plus a search engine picker directly on the Home search bar (including Yandex).
+- Automatic OS locale, language, timezone, 12/24-hour clock, and temperature unit defaults with a `Follow OS language and regional format` toggle and an on-demand **Detect my location** button for Weather.
+- Non-blocking floating prompt on startup when Cirra is not the default browser, plus cross-platform default-browser registration for Windows and macOS.
+- Instant address-bar auto-focus and selection when opening a new tab (`+`, `Ctrl+T` / `Cmd+T`, `Ctrl+L` / `Cmd+L`).
+- Redesigned Extensions manager with icons, manifest descriptions, versions, search filter, enabled counter, toolbar pinning, popup windows positioned near the top-right edge, and a single confirmation dialog when bulk-importing extensions.
+- VPN / FixNet compatibility (`--disable-quic` enabled by default with a Settings toggle, explicit `system` proxy mode), system route indicator, load-stall detection, and **Open without extensions** recovery mode.
+- Cross-platform macOS and Windows support via a pure-Node fallback worker (`desktop/core-fallback.cjs`) when `cirra-core.exe` is not present.
+
+Чистый стандартный `User-Agent` Chrome (без токенов `Cirra/` и `Electron/`) и приоритетный `Accept-Language` из ОС для устранения CAPTCHA на первом запросе, а также переключатель поисковика прямо на главной (включая Yandex). Автоматическое подтягивание языка, часового пояса, формата времени (12/24 ч) и единиц температуры из ОС с переключателем и кнопкой **Detect my location** для погоды. Неблокирующее всплывающее окно при старте, если Cirra не браузер по умолчанию, и регистрация на Windows и macOS. Мгновенный автофокус адресной строки при открытии новой вкладки (`+`, `Ctrl+T` / `Cmd+T`, `Ctrl+L` / `Cmd+L`). Обновлённый менеджер расширений с иконками, описаниями, версиями, поиском, счётчиком, закреплением на панели, popup-окнами и одним подтверждением на весь импортируемый набор. Совместимость с VPN / FixNet (`--disable-quic` по умолчанию с переключателем в настройках, системный режим прокси), индикатор системного маршрута, определение зависшей загрузки и режим **Open without extensions**. Кроссплатформенная поддержка macOS и Windows через Node fallback (`desktop/core-fallback.cjs`) при отсутствии `cirra-core.exe`.
+
 ## 1.1.0 · Orbit
 
 - New transparent Cirra symbol and lowercase wordmark. ASCII startup motion, live clock, second scale and violet night palette.

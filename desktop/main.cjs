@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, Menu, session, powerMonitor } = require('electron');
 const { randomUUID } = require('node:crypto'),
+  fs = require('node:fs'),
   path = require('node:path'),
   { pathToFileURL } = require('node:url');
 const browser = require('./browser.cjs'),
@@ -7,12 +8,27 @@ const browser = require('./browser.cjs'),
 const core = require('./core.cjs'),
   { write } = core,
   memory = require('./memory.cjs');
+
 const external = (args) => args.slice(1).find((a) => browser.valid(a));
 app.on('will-quit', () => core.end());
 app.setName('Cirra');
 if (!app.isPackaged && process.env.CIRRA_TEST_PROFILE)
   app.setPath('userData', process.env.CIRRA_TEST_PROFILE);
+
+// Apply QUIC / HTTP3 switch before ready so split-tunnel VPNs (e.g. FixNet) fall back to TCP HTTP/2 cleanly.
+let disableQuic = true;
+try {
+  const profilePath = path.join(app.getPath('userData'), 'profile.json');
+  if (fs.existsSync(profilePath)) {
+    const parsed = JSON.parse(fs.readFileSync(profilePath, 'utf8'));
+    if (typeof parsed.disableQuic === 'boolean') disableQuic = parsed.disableQuic;
+  }
+} catch {}
+if (disableQuic) app.commandLine.appendSwitch('disable-quic');
+
+app.userAgentFallback = services.cleanUserAgent(app.userAgentFallback);
 app.enableSandbox();
+
 const contexts = new Map(),
   home = path.resolve(__dirname, '../dist/index.html');
 const prefs = {
@@ -22,6 +38,16 @@ const prefs = {
   nodeIntegration: false,
   webviewTag: false,
 };
+
+function systemInfo() {
+  return {
+    ...services.getSystemLocaleInfo(),
+    platform: process.platform,
+    packaged: app.isPackaged,
+    isDefaultBrowser: core.isDefaultBrowser(),
+  };
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -51,9 +77,11 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on('window-all-closed', () => app.quit());
 }
+
 async function open(priv, pending) {
   const saved = priv ? {} : await core.call('load');
   const key = randomUUID();
+  const iconFile = process.platform === 'win32' ? 'icon.ico' : 'icon.png';
   const win = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -62,7 +90,7 @@ async function open(priv, pending) {
     show: false,
     frame: false,
     backgroundColor: '#617d7b',
-    icon: path.resolve(__dirname, '../dist/assets/icon.ico'),
+    icon: path.resolve(__dirname, '../dist/assets/' + iconFile),
     webPreferences: { ...prefs, partition: 'ui-' + key, preload: path.join(__dirname, 'preload.cjs') },
   });
   const wc = win.webContents;
@@ -71,6 +99,8 @@ async function open(priv, pending) {
     key,
     private: priv,
     sessions: new Map(),
+    cleanSessions: new Map(),
+    extPopups: new Map(),
     views: new Map(),
     items: new Map(),
     pending,
@@ -96,6 +126,8 @@ async function open(priv, pending) {
     await Promise.all(
       ctx.state.spaces.map((s) => ctx.session(s.id).clearStorageData({ storages: ['cookies'] })),
     );
+  const uiLocale = ctx.state?.locale || services.getSystemLocaleInfo().locale;
+  ctx.extensions = ctx.extensions.map((e) => services.enrichExtension(e, uiLocale));
   for (const e of ctx.extensions)
     if (e.enabled) {
       try {
@@ -113,11 +145,12 @@ async function open(priv, pending) {
   });
   const wid = wc.id;
   win.on('close', () => {
+    for (const w of ctx.extPopups.values()) if (!w.isDestroyed()) w.close();
     for (const id of ctx.views.keys()) browser.drop(ctx, id);
     for (const i of ctx.items.values()) i.cancel();
     clearTimeout(ctx.flush);
     if (!priv && ctx.state) write('profile', ctx.state).catch(() => {});
-    for (const ses of ctx.sessions.values()) {
+    for (const ses of [...ctx.sessions.values(), ...ctx.cleanSessions.values()]) {
       if (priv) services.clear(ses).catch(() => {});
       else if (!ctx.state.cookies) ses.clearStorageData({ storages: ['cookies'] }).catch(() => {});
     }
@@ -125,6 +158,7 @@ async function open(priv, pending) {
   win.once('closed', () => contexts.delete(wid));
   await win.loadFile(home);
 }
+
 ipcMain.handle('cirra', async (event, method, ...args) => {
   const ctx = contexts.get(event.sender.id);
   if (
@@ -147,6 +181,8 @@ ipcMain.handle('cirra', async (event, method, ...args) => {
       return memory.reduce(ctx, true);
     case 'memory':
       return memory.metrics(ctx);
+    case 'network':
+      return services.networkInfo(ctx, a, b, c);
     case 'init':
       return {
         state: ctx.state,
@@ -156,6 +192,7 @@ ipcMain.handle('cirra', async (event, method, ...args) => {
           downloads: ctx.downloads,
           extensions: ctx.extensions,
           vault: services.listVault(ctx),
+          system: systemInfo(),
         },
       };
     case 'save': {
@@ -170,6 +207,11 @@ ipcMain.handle('cirra', async (event, method, ...args) => {
           if (!ctx.private) write('extensions', ctx.extensions);
           services.clear(ses).catch(() => {});
           ctx.sessions.delete(s.id);
+          const cleanSes = ctx.cleanSessions.get(s.id);
+          if (cleanSes) {
+            services.clear(cleanSes).catch(() => {});
+            ctx.cleanSessions.delete(s.id);
+          }
         }
       ctx.state = a;
       if (!ctx.private) {
@@ -191,15 +233,19 @@ ipcMain.handle('cirra', async (event, method, ...args) => {
       return;
     case 'action':
       return browser.action(ctx, a, b);
-    case 'window':
-      if (a === 0) ctx.win.minimize();
-      if (a === 1) ctx.win.isMaximized() ? ctx.win.unmaximize() : ctx.win.maximize();
-      if (a === 2) ctx.win.close();
+    case 'window': {
+      const win = ctx.win;
+      if (a === 0) win.minimize();
+      if (a === 1) win.isMaximized() ? win.unmaximize() : win.maximize();
+      if (a === 2) win.close();
       return;
+    }
     case 'private':
       return open(true);
     case 'engaged':
-      return !!ctx.visible && ctx.win.isFocused() && powerMonitor.getSystemIdleTime() < 90;
+      return (
+        ctx.win.isFocused() && !ctx.win.isMinimized() && powerMonitor.getSystemIdleTime() < 60
+      );
     case 'sites':
       return [...new Set((await ctx.session(a).cookies.get({})).map((k) => k.domain))].sort();
     case 'clear':
@@ -213,6 +259,8 @@ ipcMain.handle('cirra', async (event, method, ...args) => {
     case 'cities':
     case 'weather':
       return services.weather(method, a, b);
+    case 'locate':
+      return services.weather('locate');
     case 'export':
     case 'import':
       return services.bookmarks(ctx, method, a);

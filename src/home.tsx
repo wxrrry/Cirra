@@ -16,6 +16,7 @@ import {
   api,
   current,
   drag,
+  engines,
   go,
   menu,
   modal,
@@ -159,6 +160,23 @@ export function Home() {
             aria-label="Search the web"
             placeholder="Search the web..."
           />
+          <select
+            className="engine-pick"
+            aria-label="Search engine"
+            title="Search engine"
+            value={state.engine}
+            onChange={(e) => {
+              state.engine = e.target.value;
+              update();
+            }}
+          >
+            {Object.keys(engines).map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+            {state.engine === 'Custom' && <option value="Custom">Custom</option>}
+          </select>
           <button className="icon" aria-label="Search">
             <span className="ascii-arrow" aria-hidden="true">
               ↵
@@ -226,7 +244,7 @@ export function Home() {
             Atmospheric Mode
             <small>
               <i className="dot" />
-              {allThemes()[s.theme]} v1.1
+              {allThemes()[s.theme]} v1.2
             </small>
           </div>
         </button>

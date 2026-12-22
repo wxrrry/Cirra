@@ -22,6 +22,11 @@ import {
   Globe,
   Ellipsis,
   Shield,
+  LocateFixed,
+  Puzzle,
+  Pin,
+  ExternalLink,
+  SlidersHorizontal,
 } from 'lucide-react';
 import {
   active,
@@ -204,9 +209,30 @@ function Appearance() {
 }
 function Weather() {
   const [cities, set] = useState<any[]>([]),
-    [message, status] = useState('');
+    [message, status] = useState(''),
+    [locating, setLocating] = useState(false);
+  async function detectLocation() {
+    setLocating(true);
+    status('Detecting your location…');
+    try {
+      const loc = await api('locate');
+      state.city = { name: loc.name, lat: loc.lat, lon: loc.lon };
+      state.weather = true;
+      toast('Location set to ' + loc.name);
+      panel('');
+      update();
+    } catch {
+      status('Could not detect your location. Try searching by city name.');
+    } finally {
+      setLocating(false);
+    }
+  }
   return (
     <>
+      <button className="primary" type="button" disabled={locating} onClick={detectLocation}>
+        <LocateFixed size={16} />
+        {locating ? 'Detecting…' : 'Detect my location'}
+      </button>
       <form
         className="row"
         onSubmit={async (e) => {
@@ -612,6 +638,7 @@ function Vault() {
 }
 import { Transfer } from './system';
 function Extensions() {
+  const [query, setQuery] = useState('');
   async function act(cmd: string, id?: string) {
     try {
       ui.extensions = await api('extension', cmd, current().id, id);
@@ -620,39 +647,121 @@ function Extensions() {
       toast('This extension could not be loaded.');
     }
   }
-  const items = ui.extensions.filter((e) => e.space === current().id);
+  const all = ui.extensions.filter((e) => e.space === current().id);
+  const enabledCount = all.filter((e) => e.enabled).length;
+  const q = query.trim().toLowerCase();
+  const items = q
+    ? all.filter((e) => (e.name + ' ' + (e.description || '')).toLowerCase().includes(q))
+    : all;
   return ui.private ? (
     <p>Extensions are disabled in private windows.</p>
   ) : (
     <>
-      <button className="primary" onClick={() => act('install')}>
-        Load unpacked extension
-      </button>
-      <Jump to="Import" label="Import from another browser" />
-      <p>
-        Only load trusted folders. Chromium extension support is partial. Extensions can read or change
-        sites covered by their permissions.
-      </p>
-      {!items.length && <small>No extensions in this Space.</small>}
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <button className="primary" onClick={() => act('install')}>
+          <Plus size={15} />
+          Load unpacked extension
+        </button>
+        <button className="chip" onClick={() => panel('Import')}>
+          Import from browser
+        </button>
+      </div>
+      {all.length > 0 && (
+        <>
+          <label className="field row">
+            <Search size={16} />
+            <input
+              aria-label="Filter extensions"
+              value={query}
+              placeholder="Filter extensions…"
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <small>
+            {enabledCount} of {all.length} enabled in {current().name}
+          </small>
+        </>
+      )}
+      {!all.length && <small>No extensions in this Space.</small>}
+      {all.length > 0 && !items.length && <small>No matching extensions.</small>}
       {items.map((e) => (
-        <div className="stack line" key={e.id}>
-          <div className="row">
-            <span className="grow cut">{e.name}</span>
+        <div className={'ext-card' + (e.enabled ? '' : ' ext-disabled')} key={e.id}>
+          <div className="row" style={{ alignItems: 'flex-start', gap: 12 }}>
+            <div className="ext-icon">
+              {e.icon ? (
+                <img src={e.icon} width={28} height={28} alt="" draggable={false} />
+              ) : (
+                <Puzzle size={22} />
+              )}
+            </div>
+            <div className="grow" style={{ minWidth: 0 }}>
+              <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                <strong className="cut" title={e.name}>
+                  {e.name}
+                </strong>
+                {e.version && <span className="ext-ver">v{e.version}</span>}
+              </div>
+              {e.description ? (
+                <p className="ext-desc">{e.description}</p>
+              ) : (
+                <small className="ext-desc">No description provided.</small>
+              )}
+            </div>
             <button className="chip" onClick={() => act('toggle', e.id)}>
               {e.enabled ? 'Disable' : 'Enable'}
             </button>
+          </div>
+          <div className="row ext-actions">
+            {e.enabled && e.popup && (
+              <button className="chip" onClick={() => act('popup', e.id)}>
+                <ExternalLink size={14} />
+                Open
+              </button>
+            )}
+            <button
+              className={'chip' + (e.pinned ? ' chosen' : '')}
+              aria-label={e.pinned ? 'Unpin extension' : 'Pin extension'}
+              onClick={() => act('pin', e.id)}
+            >
+              <Pin size={14} />
+              {e.pinned ? 'Pinned' : 'Pin'}
+            </button>
+            {e.enabled && e.options && (
+              <button className="chip" onClick={() => act('options', e.id)}>
+                <SlidersHorizontal size={14} />
+                Settings
+              </button>
+            )}
+            <div className="grow" />
             <Btn label="Remove extension" onClick={() => act('remove', e.id)}>
-              <X size={17} />
+              <Trash2 size={15} />
             </Btn>
           </div>
-          <small>Permissions · {e.permissions.join(', ') || 'None declared'}</small>
-          {e.options && e.enabled && (
-            <button className="chip" onClick={() => act('options', e.id)}>
-              Settings
-            </button>
-          )}
+          <details className="ext-details">
+            <summary>Permissions ({(e.permissions || []).length})</summary>
+            {(e.permissions || []).length ? (
+              <div className="chips" style={{ marginTop: 6 }}>
+                {e.permissions.map((perm: string) => (
+                  <span className="ext-perm" key={perm}>
+                    {perm}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <small>None declared</small>
+            )}
+            {e.path && (
+              <small className="cut" title={e.path} style={{ marginTop: 6, display: 'block' }}>
+                {e.path}
+              </small>
+            )}
+          </details>
         </div>
       ))}
+      <small>
+        Only load trusted folders. Chromium extension support is partial. Extensions can read or
+        change sites covered by their permissions.
+      </small>
     </>
   );
 }

@@ -105,15 +105,28 @@ export function Preferences() {
           <Checkbox name="restore" label="Restore tabs at startup" />
           <h3>Homepage</h3>
           <AddressSetting />
+          <Checkbox name="followSystem" label="Follow OS language and regional format" />
           <Choice
             name="locale"
             label="Web and date language"
-            options={['en-US', 'en-GB', 'de-DE', 'es-ES', 'fr-FR', 'ru-RU', 'ja-JP', 'zh-CN']}
+            options={Array.from(
+              new Set([
+                ...(ui.system?.locale ? [ui.system.locale] : []),
+                'en-US',
+                'en-GB',
+                'de-DE',
+                'es-ES',
+                'fr-FR',
+                'ru-RU',
+                'ja-JP',
+                'zh-CN',
+              ]),
+            )}
           />
           <Checkbox name="h12" label="12-hour clock" />
           <Jump to="Spaces" />
           <p>
-            Cirra 1.1 · {ui.private ? 'Private session' : 'Local profile'} · {current().name}
+            Cirra 1.2 · {ui.private ? 'Private session' : 'Local profile'} · {current().name}
           </p>
         </>
       ) : page === 'Appearance' ? (
@@ -165,6 +178,10 @@ export function Preferences() {
           <Checkbox name="background" label="Open link tabs in background" />
           <Checkbox name="askDownload" label="Ask where to save downloads" />
           <Checkbox name="keepHistory" label="Record browsing history" />
+          <Checkbox
+            name="disableQuic"
+            label="VPN / FixNet compatibility (disable HTTP/3 QUIC, restart required)"
+          />
           <Jump to="Library" label="Manage bookmarks" />
           <Jump to="History" />
           <Jump to="Downloads" />

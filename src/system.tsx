@@ -3,9 +3,35 @@ import { api, ui, state, current, id, toast, web, update } from './store';
 import { FolderOpen, ArrowUpRight } from 'lucide-react';
 const message = (err: unknown) => String(err).split('Error: ').pop() || 'Operation failed';
 export function Windows() {
+  const isDefault = !!ui.system?.isDefaultBrowser;
+  const platformName =
+    ui.system?.platform === 'darwin'
+      ? 'macOS'
+      : ui.system?.platform === 'win32'
+        ? 'Windows'
+        : 'System';
   return (
-    <button className="entry" onClick={() => api('system', 'defaults').catch((e) => toast(message(e)))}>
-      Set as default browser in Windows
+    <button
+      className="entry"
+      onClick={async () => {
+        try {
+          const ok = await api('system', 'defaults');
+          if (ui.system) ui.system.isDefaultBrowser = !!ok;
+          ui.defaultBannerHidden = true;
+          toast(
+            ok
+              ? 'Cirra is your default browser'
+              : 'Confirm Cirra in ' + platformName + ' settings',
+          );
+          update(false);
+        } catch (e) {
+          toast(message(e));
+        }
+      }}
+    >
+      {isDefault
+        ? 'Cirra is your default browser'
+        : 'Set as default browser in ' + platformName}
       <ArrowUpRight size={17} />
     </button>
   );
@@ -140,8 +166,8 @@ export function Transfer() {
           )}
           <h3>Extensions · {info.extensions.length}</h3>
           <p>
-            Select trusted extensions. Each one requires confirmation. These are local copies without
-            automatic updates. Some Chrome APIs are unavailable.
+            Select trusted extensions. One confirmation covers the entire selected set. These are
+            local copies without automatic updates. Some Chrome APIs are unavailable.
           </p>
           {info.extensions.map((e: any) => (
             <label className="entry" key={e.id}>

@@ -18,6 +18,7 @@ import {
   id,
   mark,
   nav,
+  openClean,
   panel,
   showTab,
   state,
@@ -50,12 +51,21 @@ function App() {
       root.style.setProperty('--' + k, v);
     if (site && !r) ui.runtime[t.id] = { loading: true };
     if (r && !overlay) delete r.preview;
-    api('view', s.id, t.id, site ? t.url : '', !overlay && !r?.error, state.compact ? 56 : 72);
+    api(
+      'view',
+      s.id,
+      t.id,
+      site ? t.url : '',
+      !overlay && !r?.error,
+      state.compact ? 56 : 72,
+      !!t.clean,
+    );
   }, [
     s.id,
     t.id,
     t.url,
     t.home,
+    t.clean,
     overlay,
     !!r?.error,
     state.compact,
@@ -79,9 +89,22 @@ function App() {
           <div className="failure stack">
             <h2>Couldn’t open this page</h2>
             <p>{r.error}</p>
-            <button className="primary" onClick={() => go(t.url)}>
-              Try again
-            </button>
+            <div className="route-info">
+              <span>
+                Route: System ({r.proxy || 'DIRECT'})
+              </span>
+              <span>
+                {t.clean ? 'Extensions bypassed' : 'Extensions active'}
+              </span>
+            </div>
+            <div className="row" style={{ flexWrap: 'wrap' }}>
+              <button className="primary" onClick={() => go(t.url)}>
+                Try again
+              </button>
+              <button className="chip" onClick={() => openClean(t)}>
+                {t.clean ? 'Open with extensions' : 'Open without extensions'}
+              </button>
+            </div>
           </div>
         </main>
       ) : null}
@@ -129,6 +152,61 @@ function App() {
           </div>
         </div>
       )}
+      {!ui.private &&
+        !ui.splash &&
+        !ui.panel &&
+        !ui.modal &&
+        ui.system &&
+        !ui.system.isDefaultBrowser &&
+        !state.defaultPromptDismissed &&
+        !ui.defaultBannerHidden && (
+          <div className="default-prompt" role="dialog" aria-label="Default browser prompt">
+            <div className="stack" style={{ gap: 8 }}>
+              <strong>Set Cirra as your default browser</strong>
+              <small>Open links from other apps directly in Cirra.</small>
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                <button
+                  className="primary"
+                  onClick={async () => {
+                    try {
+                      const isDefault = await api('system', 'defaults');
+                      if (ui.system) ui.system.isDefaultBrowser = !!isDefault;
+                      ui.defaultBannerHidden = true;
+                      toast(
+                        isDefault
+                          ? 'Cirra is now your default browser'
+                          : 'Confirm Cirra in system settings',
+                      );
+                      update(false);
+                    } catch (e) {
+                      toast(String(e).split('Error: ').pop() || 'Could not update default browser');
+                    }
+                  }}
+                >
+                  Set as default
+                </button>
+                <button
+                  className="chip"
+                  onClick={() => {
+                    ui.defaultBannerHidden = true;
+                    update(false);
+                  }}
+                >
+                  Not now
+                </button>
+                <button
+                  className="chip"
+                  onClick={() => {
+                    state.defaultPromptDismissed = true;
+                    update();
+                  }}
+                >
+                  Don’t ask again
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       {ui.toast && <div className="toast">{ui.toast}</div>}
     </>
   );
@@ -207,12 +285,9 @@ function key(k: string) {
     }
   } else if (k === 'l') {
     dismiss();
+    ui.focusAddress++;
+    ui.focus = true;
     update(false);
-    requestAnimationFrame(() => {
-      const el = document.querySelector<HTMLInputElement>('#address')!;
-      el.focus();
-      el.select();
-    });
   } else if (k === 't') add();
   else if (k === 'w') close(t);
   else if (k === 'r' || k === 'f5') nav('reload');
@@ -228,6 +303,13 @@ async function start() {
   const data = await api('init');
   Object.assign(ui, data.ui);
   if (data.state) Object.assign(state, data.state);
+  if (ui.system && (!data.state || state.followSystem)) {
+    state.locale = ui.system.locale;
+    if (!data.state || state.followSystem) {
+      state.h12 = ui.system.h12;
+      if (!data.state) state.fahrenheit = ui.system.fahrenheit;
+    }
+  }
   if (!state.restore)
     for (const s of state.spaces) {
       let t = blank(state.homepage);

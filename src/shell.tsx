@@ -40,6 +40,7 @@ import {
   menu,
   modal,
   nav,
+  openClean,
   panel,
   resolve,
   showTab,
@@ -131,6 +132,17 @@ function Address() {
     set(url);
     pick(-1);
   }, [url, t.id, ui.focus]);
+  useEffect(() => {
+    if (!ui.focusAddress) return;
+    let raf = requestAnimationFrame(() => {
+      const el = ref.current;
+      if (el) {
+        el.focus();
+        el.select();
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [ui.focusAddress]);
   const suggestions = !ui.focus
     ? []
     : [
@@ -193,6 +205,16 @@ function Address() {
           }
         }}
       />
+      {url && t.clean && (
+        <button
+          type="button"
+          className="clean-badge"
+          title="Extensions disabled for this tab · Click to restore"
+          onClick={() => openClean(t)}
+        >
+          No extensions
+        </button>
+      )}
       <Btn label="Bookmark page" onClick={mark} disabled={!url}>
         <Star
           size={21}
@@ -231,6 +253,14 @@ export function tabMenu(e: React.MouseEvent, t: Tab) {
       },
     ],
     ['Duplicate', () => add(t.home ? '' : t.url)],
+    ...(t.url
+      ? [
+          [
+            t.clean ? 'Reload with extensions' : 'Open without extensions',
+            () => openClean(t),
+          ],
+        ]
+      : []),
     ['Group tab…', () => modal('Tab group', t)],
     ...(t.group ? [['Ungroup', () => (t.group = '')]] : []),
     ['Close tab', () => close(t)],
@@ -341,6 +371,34 @@ export function Toolbar() {
           <House size={21} />
         </Btn>
         <Address />
+        {!ui.private &&
+          ui.extensions
+            .filter((e) => e.space === s.id && e.enabled && e.pinned)
+            .slice(0, 6)
+            .map((e) => (
+              <Btn
+                key={e.id}
+                label={e.name}
+                onClick={() => {
+                  if (e.popup) api('extension', 'popup', s.id, e.id);
+                  else if (e.options) api('extension', 'options', s.id, e.id);
+                  else panel('Extensions');
+                }}
+              >
+                {e.icon ? (
+                  <img
+                    className="ext-toolbar-icon"
+                    src={e.icon}
+                    width={20}
+                    height={20}
+                    alt=""
+                    draggable={false}
+                  />
+                ) : (
+                  <Puzzle size={19} />
+                )}
+              </Btn>
+            ))}
         <Btn label="All tabs" onClick={() => panel('Tabs')}>
           <ChevronDown size={20} />
         </Btn>

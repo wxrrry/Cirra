@@ -1,5 +1,8 @@
 const { WebContentsView, Menu, clipboard, dialog, app } = require('electron');
 const path = require('node:path');
+
+const STALL_MS = 18000;
+
 function valid(u) {
   try {
     const url = new URL(u);
@@ -8,14 +11,16 @@ function valid(u) {
     return false;
   }
 }
+
 function keys(ctx, wc) {
   wc.on('before-input-event', (e, k) => {
     if (k.type !== 'keyDown') return;
     let key = k.key.toLowerCase(),
       cmd;
-    if (k.control && !k.alt && ['l', 't', 'w', 'r', 'h', 'd', 'j', 'tab'].includes(key))
+    const mod = k.control || (process.platform === 'darwin' && k.meta);
+    if (mod && !k.alt && ['l', 't', 'w', 'r', 'h', 'd', 'j', 'tab'].includes(key))
       cmd = key === 'tab' && k.shift ? 'prev' : key;
-    if (k.control && k.shift && key === 'n') cmd = 'n';
+    if (mod && k.shift && key === 'n') cmd = 'n';
     if (key === 'f5' || key === 'escape') cmd = key;
     if (key === 'f11') {
       e.preventDefault();
@@ -31,8 +36,10 @@ function keys(ctx, wc) {
     }
   });
 }
-function makeView(ctx, sid, id, url) {
-  const ses = ctx.session(sid);
+
+function makeView(ctx, sid, id, url, clean = false) {
+  const services = require('./services.cjs');
+  const ses = clean ? services.getCleanSession(ctx, sid) : ctx.session(sid);
   const v = new WebContentsView({
     webPreferences: {
       session: ses,
@@ -47,17 +54,34 @@ function makeView(ctx, sid, id, url) {
       plugins: false,
     },
   });
+  v._clean = !!clean;
+  v._sid = sid;
   let wc = v.webContents;
   ctx.views.set(id, v);
   require('./memory.cjs').watch(v);
+  let stallTimer = null;
+  const clearStall = () => {
+    if (stallTimer) {
+      clearTimeout(stallTimer);
+      stallTimer = null;
+    }
+  };
   const tell = (data) => {
-    if (!wc.isDestroyed()) ctx.send('page', { id, ...data });
+    if (!wc.isDestroyed()) ctx.send('page', { id, clean: !!clean, ...data });
   };
   const info = () => ({
     back: wc.navigationHistory.canGoBack(),
     forward: wc.navigationHistory.canGoForward(),
   });
+  const resolveRoute = async (targetUrl) => {
+    try {
+      return valid(targetUrl) ? (await ses.resolveProxy(targetUrl)) || 'DIRECT' : 'DIRECT';
+    } catch {
+      return 'DIRECT';
+    }
+  };
   keys(ctx, wc);
+  wc.on('destroyed', clearStall);
   wc.setWindowOpenHandler(({ url }) => {
     if (valid(url)) ctx.send('open', { url });
     return { action: 'deny' };
@@ -69,14 +93,44 @@ function makeView(ctx, sid, id, url) {
     if (main && !valid(u)) e.preventDefault();
   });
   wc.on('will-attach-webview', (e) => e.preventDefault());
-  wc.on('did-start-loading', () => tell({ loading: true, error: '' }));
-  wc.on('did-stop-loading', () => tell({ loading: false, ...info() }));
-  wc.on('did-navigate', (_, url) => {
-    if (valid(url))
-      tell({ url, name: wc.getTitle() || new URL(url).hostname, visit: true, error: '', ...info() });
+  wc.on('did-start-loading', () => {
+    tell({ loading: true, error: '', errorCode: 0, stalled: false });
+    clearStall();
+    stallTimer = setTimeout(async () => {
+      if (wc.isDestroyed() || !wc.isLoadingMainFrame()) return;
+      const currentUrl = wc.getURL() || url;
+      const proxy = await resolveRoute(currentUrl);
+      tell({
+        loading: false,
+        stalled: true,
+        proxy,
+        error:
+          'This page is taking too long to respond. Try opening it without extensions or check your VPN/proxy route.',
+      });
+    }, STALL_MS);
   });
-  wc.on('did-navigate-in-page', (_, url, main) => {
-    if (main && valid(url)) tell({ url, name: wc.getTitle(), visit: true, ...info() });
+  wc.on('did-finish-load', clearStall);
+  wc.on('did-stop-loading', () => {
+    clearStall();
+    tell({ loading: false, stalled: false, ...info() });
+  });
+  wc.on('did-navigate', (_, navUrl) => {
+    clearStall();
+    if (valid(navUrl)) {
+      resolveRoute(navUrl).then((proxy) => tell({ proxy }));
+      tell({
+        url: navUrl,
+        name: wc.getTitle() || new URL(navUrl).hostname,
+        visit: true,
+        error: '',
+        errorCode: 0,
+        stalled: false,
+        ...info(),
+      });
+    }
+  });
+  wc.on('did-navigate-in-page', (_, navUrl, main) => {
+    if (main && valid(navUrl)) tell({ url: navUrl, name: wc.getTitle(), visit: true, ...info() });
   });
   wc.on('page-title-updated', (_, name) => tell({ name: name.slice(0, 320) }));
   wc.on('page-favicon-updated', async (_, urls) => {
@@ -107,12 +161,23 @@ function makeView(ctx, sid, id, url) {
         });
     } catch {}
   });
-  wc.on('did-fail-load', (_, code, desc, url, main) => {
-    if (main && code !== -3) tell({ loading: false, error: desc || 'Network error' });
+  wc.on('did-fail-load', async (_, code, desc, failedUrl, main) => {
+    clearStall();
+    if (main && code !== -3) {
+      const proxy = await resolveRoute(failedUrl || url);
+      tell({
+        loading: false,
+        errorCode: code,
+        proxy,
+        stalled: false,
+        error: desc || 'Network error',
+      });
+    }
   });
-  wc.on('render-process-gone', () =>
-    tell({ error: 'This tab stopped responding. Reload it to continue.' }),
-  );
+  wc.on('render-process-gone', () => {
+    clearStall();
+    tell({ error: 'This tab stopped responding. Reload it to continue.' });
+  });
   wc.on('context-menu', (_, p) => {
     const items = [];
     if (valid(p.linkURL))
@@ -140,6 +205,7 @@ function makeView(ctx, sid, id, url) {
   wc.loadURL(url).catch(() => {});
   return v;
 }
+
 function resize(ctx) {
   if (!ctx.visible) return;
   const [w, h] = ctx.win.getContentSize();
@@ -150,10 +216,15 @@ function resize(ctx) {
     height: Math.max(h - 104, 1),
   });
 }
-function show(ctx, sid, id, url, visible, rail) {
+
+function show(ctx, sid, id, url, visible, rail, clean = false) {
   const space = ctx.state.spaces.find((s) => s.id === sid);
   if (!space?.tabs.some((t) => t.id === id)) return;
-  const next = valid(url) ? ctx.views.get(id) || makeView(ctx, sid, id, url) : null;
+  const existing = ctx.views.get(id);
+  if (existing && !!existing._clean !== !!clean) {
+    drop(ctx, id);
+  }
+  const next = valid(url) ? ctx.views.get(id) || makeView(ctx, sid, id, url, clean) : null;
   if (next) next.last = Date.now();
   ctx.activity();
   const view = visible ? next : null;
@@ -178,11 +249,14 @@ function show(ctx, sid, id, url, visible, rail) {
     if (view) {
       ctx.win.contentView.addChildView(view);
       view.webContents.focus();
+    } else if (!ctx.win.isDestroyed()) {
+      ctx.win.webContents.focus();
     }
   }
   ctx.rail = rail === 56 ? 56 : 72;
   resize(ctx);
 }
+
 function drop(ctx, id) {
   const view = ctx.views.get(id);
   if (!view) return;
@@ -193,6 +267,7 @@ function drop(ctx, id) {
   ctx.views.delete(id);
   if (!view.webContents.isDestroyed()) view.webContents.close({ waitForBeforeUnload: false });
 }
+
 async function action(ctx, id, cmd) {
   const wc = ctx.views.get(id)?.webContents;
   if (!wc) return;
@@ -215,4 +290,5 @@ async function action(ctx, id, cmd) {
       }
   }
 }
+
 module.exports = { show, resize, keys, valid, action, drop };

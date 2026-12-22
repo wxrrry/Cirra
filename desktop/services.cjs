@@ -1,18 +1,240 @@
 const { app, session, dialog, shell, clipboard, safeStorage, BrowserWindow, net } = require('electron');
-const fs = require('node:fs'),
-  path = require('node:path'),
-  { randomUUID } = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
 const { valid } = require('./browser.cjs');
 const { call, write } = require('./core.cjs');
+
+const FAHRENHEIT_REGIONS = new Set(['US', 'BS', 'BZ', 'KY', 'PW']);
+
+function cleanUserAgent(raw) {
+  const base = String(raw || app.userAgentFallback || '');
+  return base
+    .replace(/\s*Cirra\/[^\s]+/gi, '')
+    .replace(/\s*Electron\/[^\s]+/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function getSystemLocaleInfo() {
+  let rawLanguages = [];
+  try {
+    rawLanguages = app.getPreferredSystemLanguages() || [];
+  } catch {}
+  let fallbackLocale = 'en-US';
+  try {
+    fallbackLocale = app.getLocale() || 'en-US';
+  } catch {}
+  const normalize = (tag) => {
+    try {
+      return Intl.getCanonicalLocales(String(tag || '').replace(/_/g, '-'))[0] || '';
+    } catch {
+      return '';
+    }
+  };
+  const languages = [];
+  for (const tag of [...rawLanguages, fallbackLocale]) {
+    const n = normalize(tag);
+    if (n && !languages.includes(n)) languages.push(n);
+  }
+  const locale = languages[0] || 'en-US';
+  let h12 = false;
+  try {
+    const resolved = new Intl.DateTimeFormat(locale, { hour: 'numeric' }).resolvedOptions();
+    h12 = resolved.hour12 === true;
+  } catch {}
+  let timezone = 'UTC';
+  try {
+    timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {}
+  const region = (locale.split('-')[1] || '').toUpperCase();
+  const fahrenheit = FAHRENHEIT_REGIONS.has(region);
+  return { locale, languages, timezone, h12, fahrenheit };
+}
+
+function buildAcceptLanguage(locale, extraLanguages = []) {
+  const items = [];
+  const push = (tag) => {
+    const clean = String(tag || '').trim();
+    if (!clean) return;
+    if (!items.includes(clean)) items.push(clean);
+    const base = clean.split('-')[0];
+    if (base && base !== clean && !items.includes(base)) items.push(base);
+  };
+  push(locale);
+  for (const l of extraLanguages) push(l);
+  push('en-US');
+  push('en');
+  return items
+    .slice(0, 8)
+    .map((tag, i) => (i === 0 ? tag : `${tag};q=${Math.max(0.1, 1 - i * 0.1).toFixed(1)}`))
+    .join(',');
+}
+
+function safeJson(file) {
+  try {
+    let buf = fs.readFileSync(file);
+    if (buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) {
+      buf = buf.subarray(3);
+    }
+    return JSON.parse(buf.toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function resolveMessage(folder, raw, defaultLocale, uiLocale) {
+  if (typeof raw !== 'string') return '';
+  const m = /^__MSG_(.+)__$/.exec(raw);
+  if (!m) return raw;
+  const key = m[1];
+  const candidates = [];
+  const addLoc = (l) => {
+    if (!l || typeof l !== 'string') return;
+    const norm = l.replace(/-/g, '_');
+    for (const v of [norm, norm.split('_')[0]]) {
+      if (v && /^[A-Za-z0-9_]+$/.test(v) && !candidates.includes(v)) candidates.push(v);
+    }
+  };
+  addLoc(uiLocale);
+  addLoc(defaultLocale);
+  addLoc('en');
+  addLoc('en_US');
+  for (const loc of candidates) {
+    const data = safeJson(path.join(folder, '_locales', loc, 'messages.json'));
+    const msg = data?.[key]?.message;
+    if (typeof msg === 'string' && msg.trim()) return msg;
+  }
+  return raw;
+}
+
+function pickBestIcon(folder, manifest) {
+  const iconObjects = [
+    manifest.icons,
+    typeof manifest.action?.default_icon === 'object' ? manifest.action.default_icon : null,
+    typeof manifest.browser_action?.default_icon === 'object'
+      ? manifest.browser_action.default_icon
+      : null,
+  ].filter(Boolean);
+  const candidates = [];
+  for (const obj of iconObjects) {
+    for (const [sz, rel] of Object.entries(obj)) {
+      if (typeof rel === 'string') candidates.push({ size: Number(sz) || 0, rel });
+    }
+  }
+  if (typeof manifest.action?.default_icon === 'string') {
+    candidates.push({ size: 32, rel: manifest.action.default_icon });
+  }
+  if (typeof manifest.browser_action?.default_icon === 'string') {
+    candidates.push({ size: 32, rel: manifest.browser_action.default_icon });
+  }
+  const preferred = [128, 96, 64, 48, 32, 24, 16];
+  candidates.sort((a, b) => {
+    const ia = preferred.indexOf(a.size);
+    const ib = preferred.indexOf(b.size);
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    return b.size - a.size;
+  });
+  const root = path.resolve(folder);
+  for (const c of candidates) {
+    const target = path.resolve(root, c.rel.replace(/^\/+/, ''));
+    if (!target.startsWith(root + path.sep)) continue;
+    try {
+      const stat = fs.statSync(target);
+      if (!stat.isFile() || stat.size > 65536) continue;
+      const ext = path.extname(target).toLowerCase();
+      const mime =
+        ext === '.svg'
+          ? 'image/svg+xml'
+          : ext === '.webp'
+            ? 'image/webp'
+            : ext === '.jpg' || ext === '.jpeg'
+              ? 'image/jpeg'
+              : ext === '.gif'
+                ? 'image/gif'
+                : ext === '.ico'
+                  ? 'image/x-icon'
+                  : 'image/png';
+      return `data:${mime};base64,${fs.readFileSync(target).toString('base64')}`;
+    } catch {}
+  }
+  return '';
+}
+
+function readExtensionMeta(folder, uiLocale) {
+  const manifest = safeJson(path.join(folder, 'manifest.json'));
+  if (!manifest || typeof manifest !== 'object') return null;
+  const defLoc = typeof manifest.default_locale === 'string' ? manifest.default_locale : 'en';
+  const name = resolveMessage(folder, manifest.name, defLoc, uiLocale) || manifest.name || 'Extension';
+  const description = resolveMessage(folder, manifest.description, defLoc, uiLocale) || '';
+  const version = typeof manifest.version === 'string' ? manifest.version : '';
+  const options = manifest.options_page ?? manifest.options_ui?.page ?? null;
+  const popup =
+    manifest.action?.default_popup ??
+    manifest.browser_action?.default_popup ??
+    manifest.page_action?.default_popup ??
+    null;
+  const icon = pickBestIcon(folder, manifest);
+  const perms = new Set();
+  for (const key of [
+    'permissions',
+    'host_permissions',
+    'optional_permissions',
+    'optional_host_permissions',
+  ]) {
+    if (Array.isArray(manifest[key])) {
+      for (const item of manifest[key]) if (typeof item === 'string') perms.add(item);
+    }
+  }
+  if (Array.isArray(manifest.content_scripts)) {
+    for (const c of manifest.content_scripts) {
+      if (Array.isArray(c?.matches)) {
+        for (const v of c.matches) if (typeof v === 'string') perms.add(v);
+      }
+    }
+  }
+  return {
+    name,
+    description,
+    version,
+    options,
+    popup,
+    icon,
+    permissions: [...perms].sort(),
+  };
+}
+
+function enrichExtension(entry, uiLocale) {
+  if (!entry?.path || !fs.existsSync(entry.path)) return entry;
+  const meta = readExtensionMeta(entry.path, uiLocale);
+  if (!meta) return entry;
+  return {
+    ...entry,
+    name: meta.name || entry.name,
+    description: meta.description,
+    version: meta.version,
+    options: meta.options ?? entry.options,
+    popup: meta.popup,
+    icon: meta.icon,
+    permissions: meta.permissions,
+    pinned: typeof entry.pinned === 'boolean' ? entry.pinned : !!meta.popup,
+  };
+}
+
 const clear = async (ses) => {
   await Promise.all([ses.clearStorageData(), ses.clearCache(), ses.clearAuthCache()]);
 };
-function getSession(ctx, id) {
-  if (ctx.sessions.has(id)) return ctx.sessions.get(id);
-  if (!ctx.state?.spaces.some((s) => s.id === id) || !/^[-a-f0-9]{36}$/.test(id))
-    throw Error('Unknown space');
-  const ses = session.fromPartition((ctx.private ? 'private-' + ctx.key : 'persist:cirra-') + id);
-  ctx.sessions.set(id, ses);
+
+function configureSession(ctx, ses, id) {
+  const sys = getSystemLocaleInfo();
+  const ua = cleanUserAgent(app.userAgentFallback);
+  const getAcceptLang = () =>
+    buildAcceptLanguage(ctx.state?.locale || sys.locale, sys.languages);
+  ses.setUserAgent(ua, getAcceptLang());
+  ses.setProxy({ mode: 'system' }).catch(() => {});
+
   function permitted(wc, permission, url) {
     if (!wc || wc.isDestroyed() || !valid(url) || !valid(wc.getURL())) return false;
     const origin = new URL(url).origin;
@@ -26,12 +248,47 @@ function getSession(ctx, id) {
   ses.setDevicePermissionHandler(() => false);
   ses.on('will-download', (_, item) => download(ctx, id, item));
   ses.webRequest.onBeforeSendHeaders((details, cb) => {
-    const headers = details.requestHeaders;
-    headers['Accept-Language'] = ctx.state.locale + ',en;q=0.8';
+    const headers = { ...details.requestHeaders };
+    headers['Accept-Language'] = getAcceptLang();
+    if (headers['User-Agent']) headers['User-Agent'] = cleanUserAgent(headers['User-Agent']);
     cb({ requestHeaders: headers });
   });
   return ses;
 }
+
+function getSession(ctx, id) {
+  if (ctx.sessions.has(id)) return ctx.sessions.get(id);
+  if (!ctx.state?.spaces.some((s) => s.id === id) || !/^[-a-f0-9]{36}$/.test(id))
+    throw Error('Unknown space');
+  const ses = session.fromPartition((ctx.private ? 'private-' + ctx.key : 'persist:cirra-') + id);
+  ctx.sessions.set(id, ses);
+  return configureSession(ctx, ses, id);
+}
+
+function getCleanSession(ctx, id) {
+  if (!ctx.cleanSessions) ctx.cleanSessions = new Map();
+  if (ctx.cleanSessions.has(id)) return ctx.cleanSessions.get(id);
+  if (!ctx.state?.spaces.some((s) => s.id === id) || !/^[-a-f0-9]{36}$/.test(id))
+    throw Error('Unknown space');
+  const ses = session.fromPartition(
+    (ctx.private ? 'private-clean-' + ctx.key : 'persist:cirra-clean-') + id,
+  );
+  ctx.cleanSessions.set(id, ses);
+  return configureSession(ctx, ses, id);
+}
+
+async function networkInfo(ctx, sid, url, clean = false) {
+  const ses = clean ? getCleanSession(ctx, sid) : ctx.session(sid);
+  let proxy = 'DIRECT';
+  try {
+    if (valid(url)) proxy = (await ses.resolveProxy(url)) || 'DIRECT';
+  } catch {}
+  const extensionsActive = clean
+    ? 0
+    : ctx.extensions.filter((e) => e.space === sid && e.enabled).length;
+  return { proxy, extensionsActive, clean: !!clean };
+}
+
 function download(ctx, sid, item) {
   const id = randomUUID(),
     url = item.getURL(),
@@ -72,6 +329,7 @@ function download(ctx, sid, item) {
     notify();
   });
 }
+
 async function control(ctx, cmd, id) {
   const d = ctx.downloads.find((v) => v.id === id);
   if (!d) return;
@@ -100,9 +358,11 @@ async function control(ctx, cmd, id) {
     if (response === 1) return shell.openPath(d.path);
   }
 }
+
 function listVault(ctx) {
   return ctx.vault;
 }
+
 async function credential(ctx, cmd, arg) {
   if (ctx.private || !(await safeStorage.isAsyncEncryptionAvailable())) throw Error('Unavailable');
   if (cmd === 'copy') {
@@ -121,10 +381,70 @@ async function credential(ctx, cmd, arg) {
   }
   return ctx.vault;
 }
-async function extension(ctx, cmd, sid, id, imported) {
+
+function openExtensionWindow(ctx, ses, extEntry, targetPath, isPopup) {
+  if (!ctx.extPopups) ctx.extPopups = new Map();
+  const key = extEntry.space + ':' + extEntry.id + ':' + (isPopup ? 'popup' : 'options');
+  const existing = ctx.extPopups.get(key);
+  if (existing && !existing.isDestroyed()) {
+    existing.focus();
+    return;
+  }
+  const url = new URL(targetPath, 'chrome-extension://' + extEntry.id + '/');
+  if (url.protocol !== 'chrome-extension:' || url.host !== extEntry.id) return;
+  const bounds = ctx.win.getBounds();
+  const width = isPopup ? 390 : 760;
+  const height = isPopup ? 540 : 620;
+  const opts = {
+    width,
+    height,
+    minWidth: isPopup ? 280 : 480,
+    minHeight: isPopup ? 300 : 400,
+    parent: ctx.win,
+    title: extEntry.name,
+    autoHideMenuBar: true,
+    resizable: true,
+    backgroundColor: '#14201f',
+    webPreferences: {
+      session: ses,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  };
+  if (isPopup) {
+    opts.x = Math.max(bounds.x + 24, bounds.x + bounds.width - width - 24);
+    opts.y = bounds.y + 108;
+  }
+  const w = new BrowserWindow(opts);
+  ctx.extPopups.set(key, w);
+  w.on('closed', () => {
+    if (ctx.extPopups.get(key) === w) ctx.extPopups.delete(key);
+  });
+  w.webContents.setWindowOpenHandler(({ url: nextUrl }) => {
+    if (valid(nextUrl)) ctx.send('open', { url: nextUrl });
+    return { action: 'deny' };
+  });
+  w.webContents.on('will-navigate', (ev, nextUrl) => {
+    try {
+      const next = new URL(nextUrl);
+      if (next.protocol === 'chrome-extension:' && next.host === extEntry.id) return;
+      if (valid(nextUrl)) {
+        ev.preventDefault();
+        ctx.send('open', { url: nextUrl });
+        return;
+      }
+    } catch {}
+    ev.preventDefault();
+  });
+  w.loadURL(url.href).catch(() => {});
+}
+
+async function extension(ctx, cmd, sid, id, imported, opts = {}) {
   if (ctx.private) throw Error('Private session');
   const ses = ctx.session(sid),
     ext = ses.extensions;
+  const uiLocale = ctx.state?.locale || getSystemLocaleInfo().locale;
   let e = ctx.extensions.find((e) => e.id === id && e.space === sid);
   if (cmd === 'install') {
     let { filePaths } = imported
@@ -133,27 +453,36 @@ async function extension(ctx, cmd, sid, id, imported) {
     if (filePaths.length) {
       const folder = filePaths[0],
         man = await call('manifest', folder);
-      const permissions = man.permissions;
-      if (
+      const rich = readExtensionMeta(folder, uiLocale) || {};
+      const permissions = rich.permissions || man.permissions || [];
+      const displayName = rich.name || man.name;
+      const approved =
+        opts?.skipConfirm === true ||
         (
           await dialog.showMessageBox(ctx.win, {
-            message: 'Load ' + man.name + '?',
+            message: 'Load ' + displayName + '?',
             detail:
-              'Only install code you trust. Declared permissions: ' + (permissions.join(', ') || 'none'),
+              'Only install code you trust. Declared permissions: ' +
+              (permissions.join(', ') || 'none'),
             buttons: ['Cancel', 'Load'],
             cancelId: 0,
           })
-        ).response === 1
-      ) {
+        ).response === 1;
+      if (approved) {
         let x = await ext.loadExtension(folder);
         ctx.extensions = ctx.extensions.filter((v) => v.space !== sid || v.id !== x.id);
         ctx.extensions.push({
           space: sid,
           id: x.id,
           path: folder,
-          name: x.name,
+          name: rich.name || x.name,
+          description: rich.description || '',
+          version: rich.version || '',
+          icon: rich.icon || '',
+          popup: rich.popup || null,
+          options: rich.options ?? man.options ?? null,
           permissions,
-          options: man.options,
+          pinned: !!rich.popup,
           enabled: true,
         });
       }
@@ -164,29 +493,55 @@ async function extension(ctx, cmd, sid, id, imported) {
       else if (cmd === 'toggle') await ext.loadExtension(e.path);
       e.enabled = !e.enabled;
       if (cmd === 'remove') ctx.extensions.splice(ctx.extensions.indexOf(e), 1);
-    }
-    if (cmd === 'options' && e.enabled && e.options) {
-      const url = new URL(e.options, 'chrome-extension://' + id + '/');
-      if (url.protocol === 'chrome-extension:' && url.host === id) {
-        const w = new BrowserWindow({
-          parent: ctx.win,
-          webPreferences: {
-            session: ses,
-            sandbox: true,
-            contextIsolation: true,
-            nodeIntegration: false,
-          },
-        });
-        w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-        w.webContents.on('will-navigate', (e) => e.preventDefault());
-        await w.loadURL(url.href);
-      }
+    } else if (cmd === 'pin') {
+      e.pinned = !e.pinned;
+    } else if (cmd === 'popup' && e.enabled && e.popup) {
+      openExtensionWindow(ctx, ses, e, e.popup, true);
+      return ctx.extensions;
+    } else if (cmd === 'options' && e.enabled && e.options) {
+      openExtensionWindow(ctx, ses, e, e.options, false);
+      return ctx.extensions;
     }
   }
   await write('extensions', ctx.extensions);
   return ctx.extensions;
 }
+
+async function locate() {
+  try {
+    const res = await net.fetch('https://get.geojs.io/v1/ip/geo.json', {
+      credentials: 'omit',
+      signal: AbortSignal.timeout(8000),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const lat = Number(data.latitude);
+      const lon = Number(data.longitude);
+      if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        const name = [data.city, data.country_code || data.country].filter(Boolean).join(', ');
+        return { name: name || `${lat.toFixed(2)}, ${lon.toFixed(2)}`, lat, lon };
+      }
+    }
+  } catch {}
+  const res = await net.fetch('https://ipwho.is/', {
+    credentials: 'omit',
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) throw Error('Location service unavailable');
+  const data = await res.json();
+  if (data?.success === false || !Number.isFinite(Number(data.latitude))) {
+    throw Error('Could not detect location');
+  }
+  const name = [data.city, data.country_code || data.country].filter(Boolean).join(', ');
+  return {
+    name: name || `${Number(data.latitude).toFixed(2)}, ${Number(data.longitude).toFixed(2)}`,
+    lat: Number(data.latitude),
+    lon: Number(data.longitude),
+  };
+}
+
 async function weather(cmd, a, b) {
+  if (cmd === 'locate') return locate();
   let url;
   if (cmd === 'cities')
     url =
@@ -206,36 +561,37 @@ async function weather(cmd, a, b) {
   if (!Number.isFinite(data.current?.temperature_2m)) throw Error('No current temperature');
   return data.current;
 }
+
 async function bookmarks(ctx, cmd, links) {
   if (cmd === 'import') {
     const { filePaths } = await dialog.showOpenDialog(ctx.win, {
-      filters: [{ name: 'Bookmarks', extensions: ['html', 'htm'] }],
+      filters: [{ name: 'HTML bookmarks', extensions: ['html', 'htm'] }],
       properties: ['openFile'],
     });
-    if (filePaths[0]) return fs.readFileSync(filePaths[0], 'utf8');
-  } else {
-    const { filePath } = await dialog.showSaveDialog(ctx.win, {
-      defaultPath: 'Cirra bookmarks.html',
-      filters: [{ name: 'Bookmarks', extensions: ['html'] }],
-    });
-    if (filePath)
-      await fs.promises.writeFile(
-        filePath,
-        await call(
-          'export',
-          links.filter((l) => valid(l.url)),
-        ),
-      );
+    if (!filePaths.length) return '';
+    if (fs.statSync(filePaths[0]).size > 8 * 1024 * 1024) throw Error('File too large');
+    return fs.readFileSync(filePaths[0], 'utf8');
   }
+  const { filePath } = await dialog.showSaveDialog(ctx.win, {
+    defaultPath: path.join(app.getPath('documents'), 'Cirra Bookmarks.html'),
+    filters: [{ name: 'HTML bookmarks', extensions: ['html'] }],
+  });
+  if (filePath) fs.writeFileSync(filePath, await call('export', links));
 }
+
 module.exports = {
-  write,
   getSession,
+  getCleanSession,
+  networkInfo,
+  cleanUserAgent,
+  getSystemLocaleInfo,
+  enrichExtension,
   clear,
   control,
-  credential,
   listVault,
+  credential,
   extension,
   weather,
+  locate,
   bookmarks,
 };

@@ -4,6 +4,7 @@ export const themes = ['Cloudscape', 'Obsidian', 'Dune', 'Abyss', 'Mono', 'Fores
 export const accents = ['#d7c9a6', '#bec6d9', '#ffcea0', '#87d5d3', '#e4e4e4', '#bfdbab'];
 export const engines: Record<string, string> = {
   Google: 'https://www.google.com/search?q=%s',
+  Yandex: 'https://yandex.ru/search/?text=%s',
   Bing: 'https://www.bing.com/search?q=%s',
   DuckDuckGo: 'https://duckduckgo.com/?q=%s',
   Brave: 'https://search.brave.com/search?q=%s',
@@ -26,6 +27,7 @@ export type Tab = {
   pin?: boolean;
   group?: string;
   home?: boolean;
+  clean?: boolean;
 };
 export const blank = (url = ''): Tab => ({ id: id(), name: url ? domain(url) : 'New Tab', url });
 export function domain(url: string) {
@@ -95,6 +97,9 @@ export const state = {
   h12: false,
   size: 100,
   locale: 'en-US',
+  followSystem: true,
+  defaultPromptDismissed: false,
+  disableQuic: true,
   weather: true,
   city: null as null | { name: string; lat: number; lon: number },
   fahrenheit: false,
@@ -149,6 +154,18 @@ export const ui = {
   group: '',
   category: 'Bookmarks',
   splash: false,
+  focusAddress: 0,
+  defaultBannerHidden: false,
+  system: null as null | {
+    locale: string;
+    languages: string[];
+    timezone: string;
+    h12: boolean;
+    fahrenheit: boolean;
+    platform: string;
+    packaged: boolean;
+    isDefaultBrowser: boolean;
+  },
 };
 export const current = () => state.spaces.find((s) => s.id === state.active)!;
 export const active = () => current().tabs.find((t) => t.id === current().current)!;
@@ -225,9 +242,22 @@ export function add(url = '', background = false) {
     t = blank(url);
   s.tabs.push(t);
   if (state.analytics && !ui.private) stats(s).tabs++;
-  if (!background) showTab(t);
-  else update();
+  if (!background) {
+    showTab(t);
+    if (!url) {
+      ui.focusAddress++;
+      ui.focus = true;
+      update(false);
+    }
+  } else update();
   return t;
+}
+export function openClean(t = active()) {
+  if (!t.url) return;
+  t.clean = !t.clean;
+  t.home = false;
+  delete ui.runtime[t.id];
+  update();
 }
 export function close(t: Tab) {
   let s = current(),
