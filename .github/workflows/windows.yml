@@ -1,15 +1,23 @@
-name: Windows
+name: Build & Release
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Optional release tag (e.g. v1.2.0) to attach built assets to
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
-  verify:
+  windows:
     runs-on: windows-latest
-    timeout-minutes: 18
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,9 +30,83 @@ jobs:
       - run: cargo test --locked --manifest-path native/Cargo.toml
       - run: npm ci
       - run: npm run package
-      - name: Check packaged files
+      - name: Verify and archive Windows build
         shell: pwsh
         run: |
           foreach ($item in 'Cirra.exe', 'resources/app.asar', 'resources/cirra-core.exe') {
             if (!(Test-Path "release/Cirra/$item")) { throw "Missing $item" }
           }
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+          Compress-Archive -Path "release/Cirra/*" -DestinationPath "artifacts/Cirra-Windows-x64.zip" -Force
+          if (Test-Path "branding") {
+            Compress-Archive -Path "branding/*" -DestinationPath "artifacts/Cirra-Brand.zip" -Force
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-dist
+          path: artifacts/*
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run package
+      - name: Verify and archive macOS build
+        run: |
+          test -f "release/Cirra.app/Contents/MacOS/Cirra"
+          test -f "release/Cirra.app/Contents/Resources/app.asar"
+          mkdir -p artifacts
+          ditto -c -k --sequesterRsrc --keepParent release/Cirra.app artifacts/Cirra-macOS-arm64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-dist
+          path: artifacts/*
+          if-no-files-found: error
+
+  publish:
+    needs: [windows, macos]
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-dist
+          path: dist-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-dist
+          path: dist-assets
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd dist-assets
+          sha256sum *.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Upload assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [ "$EVENT_NAME" = "release" ]; then
+            TAG="$RELEASE_TAG"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="${GITHUB_REF#refs/tags/}"
+          fi
+          echo "Publishing assets to release tag: $TAG"
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist-assets/* --repo "${{ github.repository }}" --clobber
+          else
+            gh release create "$TAG" dist-assets/* --repo "${{ github.repository }}" --title "Cirra ${TAG#v}" --generate-notes
+          fi
