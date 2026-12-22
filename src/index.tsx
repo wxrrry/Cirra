@@ -30,14 +30,69 @@ import {
   useStateVersion,
 } from './store';
 import { Startup } from './ascii';
+import { Palette } from './palette';
 import { t as tr } from './i18n';
+import { reopenClosed, setZoom } from './store';
+import { ChevronUp, ChevronDown, X as XIcon } from 'lucide-react';
+
+function FindBar() {
+  const t = active();
+  const findState = ui.runtime[t.id]?.find;
+  const runFind = (text: string, next = false, forward = true) => {
+    ui.find.text = text;
+    if (t.url && !t.home) api('action', t.id, 'find', { text, next, forward });
+    update(false);
+  };
+  const closeFind = () => {
+    ui.find.open = false;
+    ui.find.text = '';
+    if (t.url && !t.home) api('action', t.id, 'stopFind');
+    update(false);
+  };
+  return (
+    <div className="find-bar glass row" role="search" aria-label={tr('find.placeholder')}>
+      <input
+        id="find-input"
+        autoFocus
+        value={ui.find.text}
+        placeholder={tr('find.placeholder')}
+        onChange={(e) => runFind(e.target.value, false, true)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') closeFind();
+          else if (e.key === 'Enter') {
+            e.preventDefault();
+            runFind(ui.find.text, true, !e.shiftKey);
+          }
+        }}
+      />
+      {ui.find.text && findState && (
+        <small style={{ fontFamily: 'var(--mono)' }}>
+          {findState.total ? `${findState.active}/${findState.total}` : '0/0'}
+        </small>
+      )}
+      <button type="button" className="icon" aria-label={tr('find.prev')} onClick={() => runFind(ui.find.text, true, false)}>
+        <ChevronUp size={16} />
+      </button>
+      <button type="button" className="icon" aria-label={tr('find.next')} onClick={() => runFind(ui.find.text, true, true)}>
+        <ChevronDown size={16} />
+      </button>
+      <button type="button" className="icon" aria-label={tr('find.close')} onClick={closeFind}>
+        <XIcon size={16} />
+      </button>
+    </div>
+  );
+}
 function App() {
   useStateVersion();
   const s = current(),
     t = active(),
     r = ui.runtime[t.id],
     site = !!t.url && !t.home,
-    overlay = !!(ui.panel || ui.focus || ui.menu || ui.modal || ui.splash);
+    overlay = !!(ui.panel || ui.focus || ui.menu || ui.modal || ui.splash || ui.palette || ui.find.open);
+  const splitTab =
+    ui.splitTabId && ui.splitTabId !== t.id
+      ? s.tabs.find((x) => x.id === ui.splitTabId && x.url && !x.home)
+      : undefined;
   useLayoutEffect(() => {
     let root = document.documentElement;
     root.classList.toggle('static', !state.motion);
@@ -60,6 +115,9 @@ function App() {
       !overlay && !r?.error,
       state.compact ? 56 : 72,
       !!t.clean,
+      splitTab?.id || '',
+      splitTab?.url || '',
+      !!splitTab?.clean,
     );
   }, [
     s.id,
@@ -67,6 +125,9 @@ function App() {
     t.url,
     t.home,
     t.clean,
+    splitTab?.id,
+    splitTab?.url,
+    splitTab?.clean,
     overlay,
     !!r?.error,
     state.compact,
@@ -116,6 +177,8 @@ function App() {
       )}
       <Panels key={ui.panel} />
       {ui.modal && <Editor />}
+      {ui.palette && <Palette />}
+      {ui.find.open && <FindBar />}
       {ui.menu && (
         <div
           className="veil"
@@ -159,14 +222,29 @@ function App() {
           <div className="update-banner" role="dialog" aria-label={tr('prompt.updateTitle', { tag: ui.updateInfo.tag })}>
             <div className="stack" style={{ gap: 8 }}>
               <strong>{tr('prompt.updateTitle', { tag: ui.updateInfo.tag })}</strong>
-              <small>{tr('prompt.updateDesc', { current: ui.updateInfo.currentVersion })}</small>
+              <small>
+                {ui.updateProgress >= 0 && ui.updateProgress < 100
+                  ? tr('prompt.updating', { pct: ui.updateProgress })
+                  : ui.updateProgress === 100
+                    ? tr('prompt.updateReady')
+                    : tr('prompt.updateDesc', { current: ui.updateInfo.currentVersion })}
+              </small>
+              {ui.updateProgress >= 0 && <progress value={ui.updateProgress} max={100} />}
               <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
                 <button
                   className="primary"
-                  onClick={() => {
-                    api('openExternal', ui.updateInfo!.downloadUrl);
-                    ui.updateBannerHidden = true;
-                    update(false);
+                  disabled={ui.updateProgress >= 0 && ui.updateProgress < 100}
+                  onClick={async () => {
+                    try {
+                      ui.updateProgress = 0;
+                      update(false);
+                      await api('installUpdate', ui.updateInfo!.downloadUrl);
+                    } catch {
+                      ui.updateProgress = -1;
+                      api('openExternal', ui.updateInfo!.downloadUrl);
+                      ui.updateBannerHidden = true;
+                      update(false);
+                    }
                   }}
                 >
                   {tr('prompt.updateDownload')}
@@ -361,13 +439,29 @@ function handle(type: string, d: any) {
     ui.max = d;
     update(false);
   }
+  if (type === 'shield' && d?.host) {
+    ui.shieldCounts[d.host] = (ui.shieldCounts[d.host] || 0) + 1;
+    update(false);
+  }
+  if (type === 'updateProgress') {
+    ui.updateProgress = Number(d);
+    update(false);
+  }
   if (type === 'key') key(d);
 }
 function key(k: string) {
   const s = current(),
     t = active();
   if (k === 'escape') {
-    if (ui.modal || ui.menu) {
+    if (ui.find.open) {
+      ui.find.open = false;
+      ui.find.text = '';
+      if (t.url && !t.home) api('action', t.id, 'stopFind');
+      update(false);
+    } else if (ui.palette) {
+      ui.palette = false;
+      update(false);
+    } else if (ui.modal || ui.menu) {
       ui.modal = ui.menu = null;
       update(false);
     } else {
@@ -380,6 +474,30 @@ function key(k: string) {
     ui.focusAddress++;
     ui.focus = true;
     update(false);
+  } else if (k === 'f') {
+    if (t.url && !t.home) {
+      ui.palette = false;
+      ui.find.open = true;
+      update(false);
+      requestAnimationFrame(() => document.querySelector<HTMLInputElement>('#find-input')?.focus());
+    }
+  } else if (k === 'k') {
+    ui.find.open = false;
+    ui.palette = !ui.palette;
+    update(false);
+  } else if (k === 'reopen') {
+    if (!reopenClosed()) toast(tr('pal.noClosed'));
+  } else if (k === 'mute') {
+    if (t.url && !t.home) api('action', t.id, 'mute');
+  } else if (k === 'zoomIn') setZoom('in', t);
+  else if (k === 'zoomOut') setZoom('out', t);
+  else if (k === 'zoomReset') setZoom('reset', t);
+  else if (k === 'devtools') {
+    if (t.url && !t.home) api('action', t.id, 'devtools');
+  } else if (/^tab[1-9]$/.test(k)) {
+    const idx = Number(k.slice(3));
+    const target = idx === 9 ? s.tabs[s.tabs.length - 1] : s.tabs[idx - 1];
+    if (target) showTab(target);
   } else if (k === 't') add();
   else if (k === 'w') close(t);
   else if (k === 'r' || k === 'f5') nav('reload');

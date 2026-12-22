@@ -232,7 +232,18 @@ ipcMain.handle('cirra', async (event, method, ...args) => {
           .catch(() => {});
       return;
     case 'action':
-      return browser.action(ctx, a, b);
+      return browser.action(ctx, a, b, c);
+    case 'autofill':
+      return services.autofill(ctx, a, b);
+    case 'installUpdate':
+      return services.installUpdate(ctx, a);
+    case 'applyProxy':
+      if (a && typeof a === 'object') {
+        ctx.state = { ...ctx.state, proxyMode: a.proxyMode, proxyRules: a.proxyRules };
+      }
+      return services.applyProxyAll(ctx);
+    case 'shieldCheck':
+      return require('./shield.cjs').shouldBlock(a, b !== false, c || {});
     case 'window': {
       const win = ctx.win;
       if (a === 0) win.minimize();

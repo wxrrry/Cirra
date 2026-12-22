@@ -1,5 +1,18 @@
 # Changes / Изменения
 
+## 1.6.0
+
+- **Full browser controls & hotkeys**: Find in page (`Ctrl+F` / `Cmd+F`), Reopen closed tab (`Ctrl+Shift+T` / `Cmd+Shift+T`), per-site Zoom (`Ctrl` + `+` / `-` / `0`), Tab Audio Mute/Unmute (`Ctrl+M` / `Cmd+M` + clickable tab icon), Tab switching (`Ctrl+1..9`), DevTools (`F12` / `Ctrl+Shift+I`), and `Inspect element` in context menu.
+- **Cirra Shield** (`desktop/shield.cjs`): lightweight built-in ad & tracker blocker with per-site toggle in the address bar (never blocks YouTube or video streams).
+- **Vault Autofill**: 1-click key button in the address bar to fill matching HTTPS logins directly into forms.
+- **Split View**: view two tabs side-by-side in one window (`Columns` button or tab context menu).
+- **Command Palette** (`Ctrl+K` / `Cmd+K`): instant search across open tabs, bookmarks, Spaces, and browser commands.
+- **Custom Proxy / VPN mode**: choose System, Direct, or custom `SOCKS5` / `HTTP` proxy in Settings → Browser.
+- **1-click In-App Updater**: Update banner downloads the latest installer with live progress bar and launches `/UPDATE` on Windows (or opens DMG on macOS).
+- Completed Russian localization across modal dialogs (`src/editor.tsx`) and all new controls.
+
+Полный набор браузерных функций и хоткеев: поиск по странице (`Ctrl/⌘+F`), восстановление закрытой вкладки (`Ctrl/⌘+Shift+T`), масштаб для каждого сайта (`Ctrl/⌘` + `+`/`-`/`0`), звук на вкладках (`Ctrl/⌘+M` + иконка на вкладке), переключение вкладок (`Ctrl/⌘+1..9`), DevTools (`F12` / `Ctrl/⌘+Shift+I`) и «Исследовать элемент». Встроенный **Щит Cirra** (блокировщик рекламы и трекеров с переключателем для сайта, не ломает YouTube), **автоподстановка паролей** из Хранилища, **Split View** (два сайта рядом), **Командная палитра** (`Ctrl/⌘+K`), **выбор прокси** (Системный / Прямой / свой `SOCKS5`/`HTTP`), **автообновление в 1 клик** с прогресс-баром и доперевод модальных окон на русский.
+
 ## 1.5.0
 
 - Fixed **Copy `chrome://password-manager/settings`** button in the Import panel using Electron's native `clipboard.writeText` IPC.

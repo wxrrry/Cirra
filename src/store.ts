@@ -103,6 +103,11 @@ export const state = {
   importPromptDismissed: false,
   skippedUpdateTag: '',
   disableQuic: true,
+  shield: true,
+  shieldAllow: {} as Record<string, boolean>,
+  zooms: {} as Record<string, number>,
+  proxyMode: 'system' as 'system' | 'direct' | 'custom',
+  proxyRules: '',
   weather: true,
   city: null as null | { name: string; lat: number; lon: number },
   fahrenheit: false,
@@ -161,6 +166,12 @@ export const ui = {
   defaultBannerHidden: false,
   importBannerHidden: false,
   updateBannerHidden: false,
+  palette: false,
+  find: { open: false, text: '' },
+  splitTabId: '',
+  closedTabs: [] as Array<{ spaceId: string; url: string; name: string; icon?: string }>,
+  shieldCounts: {} as Record<string, number>,
+  updateProgress: -1,
   updateInfo: null as null | {
     available: boolean;
     currentVersion: string;
@@ -217,6 +228,7 @@ export function dismiss() {
   ui.modal = ui.menu = null;
   ui.panel = '';
   ui.focus = false;
+  ui.palette = false;
   ui.filter = '';
 }
 export function panel(p: typeof ui.panel) {
@@ -276,12 +288,73 @@ export function openClean(t = active()) {
 export function close(t: Tab) {
   let s = current(),
     i = s.tabs.indexOf(t);
+  if (t.url && !t.home && !ui.private) {
+    ui.closedTabs.unshift({ spaceId: s.id, url: t.url, name: t.name, icon: t.icon });
+    if (ui.closedTabs.length > 20) ui.closedTabs.length = 20;
+  }
+  if (ui.splitTabId === t.id) ui.splitTabId = '';
   s.tabs.splice(i, 1);
   if (!s.tabs.length) s.tabs.push(blank());
   if (s.current === t.id) s.current = s.tabs[Math.max(0, i - 1)].id;
   delete ui.runtime[t.id];
   dismiss();
   update();
+}
+export function reopenClosed() {
+  const item = ui.closedTabs.shift();
+  if (!item) return false;
+  const s = state.spaces.find((x) => x.id === item.spaceId);
+  if (s && s.id !== state.active) state.active = s.id;
+  const t = add(item.url, false);
+  if (item.name) t.name = item.name;
+  if (item.icon) t.icon = item.icon;
+  update();
+  return true;
+}
+export function setZoom(mode: 'in' | 'out' | 'reset', t = active()) {
+  if (!t.url || t.home) return;
+  let host = '';
+  try {
+    host = new URL(t.url).hostname.toLowerCase();
+  } catch {
+    return;
+  }
+  const cur = (ui.runtime[t.id]?.zoom as number) ?? state.zooms[host] ?? 1;
+  const next =
+    mode === 'reset'
+      ? 1
+      : Math.max(0.5, Math.min(2.5, Math.round((cur + (mode === 'in' ? 0.1 : -0.1)) * 100) / 100));
+  if (next === 1) delete state.zooms[host];
+  else state.zooms[host] = next;
+  ui.runtime[t.id] ??= {};
+  ui.runtime[t.id].zoom = next;
+  api('action', t.id, 'zoom', next);
+  update();
+}
+export function toggleSplit(tabId?: string) {
+  const s = current(),
+    t = active();
+  if (tabId) {
+    ui.splitTabId = ui.splitTabId === tabId ? '' : tabId === t.id ? '' : tabId;
+    update(false);
+    return;
+  }
+  if (ui.splitTabId) {
+    ui.splitTabId = '';
+  } else {
+    const other = s.tabs.find((x) => x.id !== t.id && x.url && !x.home);
+    if (other) ui.splitTabId = other.id;
+    else toast('Open another website tab for Split View');
+  }
+  update(false);
+}
+export function toggleShieldSite(host: string) {
+  if (!host) return;
+  if (state.shieldAllow[host]) delete state.shieldAllow[host];
+  else state.shieldAllow[host] = true;
+  update();
+  const t = active();
+  if (t.url && !t.home) api('action', t.id, 'reload');
 }
 export function go(url: string) {
   if (!url) return;

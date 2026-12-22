@@ -18,23 +18,39 @@ function keys(ctx, wc) {
     let key = k.key.toLowerCase(),
       cmd;
     const mod = k.control || (process.platform === 'darwin' && k.meta);
-    if (mod && !k.alt && ['l', 't', 'w', 'r', 'h', 'd', 'j', 'tab'].includes(key))
+    if (mod && k.shift && key === 't') cmd = 'reopen';
+    else if (mod && k.shift && key === 'n') cmd = 'n';
+    else if (mod && k.shift && key === 'i') cmd = 'devtools';
+    else if (mod && !k.alt && ['l', 't', 'w', 'r', 'h', 'd', 'j', 'f', 'k', 'm', 'tab'].includes(key))
       cmd = key === 'tab' && k.shift ? 'prev' : key;
-    if (mod && k.shift && key === 'n') cmd = 'n';
-    if (key === 'f5' || key === 'escape') cmd = key;
-    if (key === 'f11') {
+    else if (mod && !k.alt && (key === '=' || key === '+')) cmd = 'zoomIn';
+    else if (mod && !k.alt && (key === '-' || key === '_')) cmd = 'zoomOut';
+    else if (mod && !k.alt && key === '0') cmd = 'zoomReset';
+    else if (mod && !k.alt && /^[1-9]$/.test(key)) cmd = 'tab' + key;
+    else if (key === 'f5' || key === 'escape') cmd = key;
+    else if (key === 'f12') cmd = 'devtools';
+    else if (key === 'f11') {
       e.preventDefault();
       ctx.win.setFullScreen(!ctx.win.isFullScreen());
       return;
-    }
-    if (k.alt && key === 'arrowleft') cmd = 'back';
-    if (k.alt && key === 'arrowright') cmd = 'forward';
+    } else if (k.alt && key === 'arrowleft') cmd = 'back';
+    else if (k.alt && key === 'arrowright') cmd = 'forward';
     if (cmd) {
       if (cmd !== 'escape') e.preventDefault();
-      if (cmd === 'l') ctx.win.webContents.focus();
+      if (cmd === 'l' || cmd === 'f' || cmd === 'k') ctx.win.webContents.focus();
       ctx.send('key', cmd);
     }
   });
+}
+
+function getZoomForUrl(ctx, rawUrl) {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    const z = ctx.state?.zooms?.[host];
+    return typeof z === 'number' && z >= 0.5 && z <= 2.5 ? z : 1;
+  } catch {
+    return 1;
+  }
 }
 
 function makeView(ctx, sid, id, url, clean = false) {
@@ -80,10 +96,17 @@ function makeView(ctx, sid, id, url, clean = false) {
       return 'DIRECT';
     }
   };
+  const applyZoom = (targetUrl) => {
+    const z = getZoomForUrl(ctx, targetUrl);
+    if (!wc.isDestroyed()) {
+      wc.setZoomFactor(z);
+      tell({ zoom: z });
+    }
+  };
   keys(ctx, wc);
   wc.on('destroyed', clearStall);
-  wc.setWindowOpenHandler(({ url }) => {
-    if (valid(url)) ctx.send('open', { url });
+  wc.setWindowOpenHandler(({ url: nextUrl }) => {
+    if (valid(nextUrl)) ctx.send('open', { url: nextUrl });
     return { action: 'deny' };
   });
   wc.on('will-navigate', (e, u) => {
@@ -93,6 +116,12 @@ function makeView(ctx, sid, id, url, clean = false) {
     if (main && !valid(u)) e.preventDefault();
   });
   wc.on('will-attach-webview', (e) => e.preventDefault());
+  wc.on('found-in-page', (_, result) => {
+    tell({ find: { active: result.activeMatchOrdinal, total: result.matches } });
+  });
+  wc.on('media-started-playing', () => tell({ audible: true }));
+  wc.on('media-paused', () => tell({ audible: false }));
+  wc.on('dom-ready', () => applyZoom(wc.getURL() || url));
   wc.on('did-start-loading', () => {
     tell({ loading: true, error: '', errorCode: 0, stalled: false });
     clearStall();
@@ -112,11 +141,12 @@ function makeView(ctx, sid, id, url, clean = false) {
   wc.on('did-finish-load', clearStall);
   wc.on('did-stop-loading', () => {
     clearStall();
-    tell({ loading: false, stalled: false, ...info() });
+    tell({ loading: false, stalled: false, muted: wc.isAudioMuted(), ...info() });
   });
   wc.on('did-navigate', (_, navUrl) => {
     clearStall();
     if (valid(navUrl)) {
+      applyZoom(navUrl);
       resolveRoute(navUrl).then((proxy) => tell({ proxy }));
       tell({
         url: navUrl,
@@ -125,6 +155,7 @@ function makeView(ctx, sid, id, url, clean = false) {
         error: '',
         errorCode: 0,
         stalled: false,
+        muted: wc.isAudioMuted(),
         ...info(),
       });
     }
@@ -199,6 +230,7 @@ function makeView(ctx, sid, id, url, clean = false) {
         click: () => wc.navigationHistory.goBack(),
       },
       { label: 'Reload', click: () => wc.reload() },
+      { label: 'Inspect element', click: () => wc.inspectElement(p.x, p.y) },
     );
     Menu.buildFromTemplate(items).popup({ window: ctx.win });
   });
@@ -209,15 +241,19 @@ function makeView(ctx, sid, id, url, clean = false) {
 function resize(ctx) {
   if (!ctx.visible) return;
   const [w, h] = ctx.win.getContentSize();
-  ctx.visible.setBounds({
-    x: ctx.rail,
-    y: 104,
-    width: Math.max(w - ctx.rail, 1),
-    height: Math.max(h - 104, 1),
-  });
+  const availW = Math.max(w - ctx.rail, 1);
+  const availH = Math.max(h - 104, 1);
+  if (ctx.splitView) {
+    const leftW = Math.max(Math.floor(availW / 2) - 1, 1);
+    const rightW = Math.max(availW - leftW - 2, 1);
+    ctx.visible.setBounds({ x: ctx.rail, y: 104, width: leftW, height: availH });
+    ctx.splitView.setBounds({ x: ctx.rail + leftW + 2, y: 104, width: rightW, height: availH });
+  } else {
+    ctx.visible.setBounds({ x: ctx.rail, y: 104, width: availW, height: availH });
+  }
 }
 
-function show(ctx, sid, id, url, visible, rail, clean = false) {
+function show(ctx, sid, id, url, visible, rail, clean = false, splitId = '', splitUrl = '', splitClean = false) {
   const space = ctx.state.spaces.find((s) => s.id === sid);
   if (!space?.tabs.some((t) => t.id === id)) return;
   const existing = ctx.views.get(id);
@@ -228,6 +264,20 @@ function show(ctx, sid, id, url, visible, rail, clean = false) {
   if (next) next.last = Date.now();
   ctx.activity();
   const view = visible ? next : null;
+
+  let splitNext = null;
+  if (view && splitId && splitId !== id && valid(splitUrl) && space.tabs.some((t) => t.id === splitId)) {
+    const existingSplit = ctx.views.get(splitId);
+    if (existingSplit && !!existingSplit._clean !== !!splitClean) drop(ctx, splitId);
+    splitNext = ctx.views.get(splitId) || makeView(ctx, sid, splitId, splitUrl, splitClean);
+    if (splitNext) splitNext.last = Date.now();
+  }
+
+  if (ctx.splitView && ctx.splitView !== splitNext) {
+    if (ctx.splitView !== view) ctx.win.contentView.removeChildView(ctx.splitView);
+    ctx.splitView = null;
+  }
+
   if (view !== ctx.visible) {
     if (ctx.visible) {
       const old = ctx.visible;
@@ -243,7 +293,7 @@ function show(ctx, sid, id, url, visible, rail, clean = false) {
           })
           .catch(() => {});
       }
-      ctx.win.contentView.removeChildView(old);
+      if (old !== splitNext) ctx.win.contentView.removeChildView(old);
     }
     ctx.visible = view;
     if (view) {
@@ -253,6 +303,12 @@ function show(ctx, sid, id, url, visible, rail, clean = false) {
       ctx.win.webContents.focus();
     }
   }
+
+  if (splitNext && splitNext !== ctx.splitView) {
+    ctx.splitView = splitNext;
+    ctx.win.contentView.addChildView(splitNext);
+  }
+
   ctx.rail = rail === 56 ? 56 : 72;
   resize(ctx);
 }
@@ -264,19 +320,40 @@ function drop(ctx, id) {
     ctx.win.contentView.removeChildView(view);
     ctx.visible = null;
   }
+  if (view === ctx.splitView) {
+    ctx.win.contentView.removeChildView(view);
+    ctx.splitView = null;
+  }
   ctx.views.delete(id);
   if (!view.webContents.isDestroyed()) view.webContents.close({ waitForBeforeUnload: false });
 }
 
-async function action(ctx, id, cmd) {
+async function action(ctx, id, cmd, arg) {
   const wc = ctx.views.get(id)?.webContents;
-  if (!wc) return;
+  if (!wc || wc.isDestroyed()) return;
   if (cmd === 'back' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
-  if (cmd === 'forward' && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
-  if (cmd === 'reload') wc.reload();
-  if (cmd === 'stop') wc.stop();
-  if (cmd === 'print') wc.print({});
-  if (cmd === 'save') {
+  else if (cmd === 'forward' && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
+  else if (cmd === 'reload') wc.reload();
+  else if (cmd === 'stop') wc.stop();
+  else if (cmd === 'print') wc.print({});
+  else if (cmd === 'find') {
+    const text = String(arg?.text || '');
+    if (text) wc.findInPage(text, { forward: arg?.forward !== false, findNext: !!arg?.next });
+    else wc.stopFindInPage('clearSelection');
+  } else if (cmd === 'stopFind') {
+    wc.stopFindInPage('clearSelection');
+  } else if (cmd === 'zoom') {
+    const z = Math.max(0.5, Math.min(2.5, Number(arg) || 1));
+    wc.setZoomFactor(z);
+    ctx.send('page', { id, zoom: z });
+  } else if (cmd === 'mute') {
+    const next = typeof arg === 'boolean' ? arg : !wc.isAudioMuted();
+    wc.setAudioMuted(next);
+    ctx.send('page', { id, muted: next });
+  } else if (cmd === 'devtools') {
+    if (wc.isDevToolsOpened()) wc.closeDevTools();
+    else wc.openDevTools({ mode: 'detach' });
+  } else if (cmd === 'save') {
     const { filePath } = await dialog.showSaveDialog(ctx.win, {
       defaultPath: path.join(app.getPath('downloads'), 'Page.mhtml'),
       filters: [{ name: 'Web archive', extensions: ['mhtml'] }],

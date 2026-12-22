@@ -123,7 +123,7 @@ export function Preferences() {
               <Jump to="Import" label={tr('set.importBrowser')} />
               <button className="entry" disabled={checking} onClick={checkForUpdates}>
                 {checking ? tr('set.checkingUpdates') : tr('set.checkUpdates')}
-                <small>v1.5.0</small>
+                <small>v1.6.0</small>
               </button>
             </>
           )}
@@ -151,7 +151,7 @@ export function Preferences() {
           <Checkbox name="h12" label={tr('set.h12')} />
           <Jump to="Spaces" label={tr('sec.Spaces')} />
           <p>
-            Cirra 1.5 · {ui.private ? tr('nav.private') : current().name}
+            Cirra 1.6 · {ui.private ? tr('nav.private') : current().name}
           </p>
         </>
       ) : page === 'Appearance' ? (
@@ -204,6 +204,42 @@ export function Preferences() {
           <Checkbox name="askDownload" label={tr('set.askDownload')} />
           <Checkbox name="keepHistory" label={tr('set.keepHistory')} />
           <Checkbox name="disableQuic" label={tr('set.disableQuic')} />
+          <label className="entry">
+            {tr('set.proxyMode')}
+            <select
+              value={state.proxyMode}
+              onChange={(e) => {
+                state.proxyMode = e.target.value as 'system' | 'direct' | 'custom';
+                update();
+                api('applyProxy', { proxyMode: state.proxyMode, proxyRules: state.proxyRules });
+                toast(tr('set.proxySaved'));
+              }}
+            >
+              <option value="system">{tr('set.proxySystem')}</option>
+              <option value="direct">{tr('set.proxyDirect')}</option>
+              <option value="custom">{tr('set.proxyCustom')}</option>
+            </select>
+          </label>
+          {state.proxyMode === 'custom' && (
+            <form
+              className="row"
+              onSubmit={(e) => {
+                e.preventDefault();
+                state.proxyRules = String(new FormData(e.currentTarget).get('proxyRules') || '').trim();
+                update();
+                api('applyProxy', { proxyMode: state.proxyMode, proxyRules: state.proxyRules });
+                toast(tr('set.proxySaved'));
+              }}
+            >
+              <input
+                className="field"
+                name="proxyRules"
+                defaultValue={state.proxyRules}
+                placeholder={tr('set.proxyPlaceholder')}
+              />
+              <button className="chip">{tr('set.save')}</button>
+            </form>
+          )}
           <Jump to="Library" label={tr('set.manageBookmarks')} />
           <Jump to="History" label={tr('sec.History')} />
           <Jump to="Downloads" label={tr('sec.Downloads')} />
@@ -211,6 +247,7 @@ export function Preferences() {
       ) : page === 'Privacy' ? (
         <>
           <Private />
+          <Checkbox name="shield" label={tr('set.shield')} />
           <Jump to="Vault" label={tr('set.passwordsPerms')} />
           <Checkbox name="cookies" label={tr('set.cookies')} />
           <Checkbox name="analytics" label={tr('set.analytics')} />

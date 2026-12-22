@@ -1425,3 +1425,66 @@ h3 {
   border-color: var(--accent);
   background: #d7c9a618;
 }
+
+/* 1.6 Find bar, Command Palette, Zoom pill, Tab audio */
+.find-bar {
+  position: fixed;
+  top: 112px;
+  right: 28px;
+  z-index: 9;
+  width: min(360px, calc(100vw - 120px));
+  padding: 6px 8px 6px 14px;
+  border-radius: 16px;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  box-shadow: var(--shadow);
+  gap: 6px;
+}
+.find-bar input {
+  font: 13px var(--mono);
+}
+.find-bar .icon {
+  width: 28px;
+  height: 28px;
+}
+.palette {
+  width: min(560px, 88vw);
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 22px;
+  padding: 14px;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(32px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.palette-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 52vh;
+  overflow: auto;
+}
+.addr-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #ffffff14;
+  border: 1px solid #ffffff1c;
+  font: 11px var(--mono);
+  color: var(--sub);
+}
+.addr-pill:hover {
+  background: #ffffff24;
+  color: #fff;
+}
+.tab-audio {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: var(--accent);
+  flex: none;
+}
+.tab-audio:hover {
+  background: #ffffff20;
+}

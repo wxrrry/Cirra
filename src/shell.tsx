@@ -25,6 +25,11 @@ import {
   Pin,
   LockKeyhole,
   TriangleAlert,
+  Volume2,
+  VolumeX,
+  ShieldOff,
+  Columns2,
+  Command,
 } from 'lucide-react';
 import {
   active,
@@ -43,9 +48,13 @@ import {
   openClean,
   panel,
   resolve,
+  setZoom,
   showTab,
   sortTabs,
   state,
+  toast,
+  toggleShieldSite,
+  toggleSplit,
   ui,
   update,
   favicon,
@@ -216,6 +225,57 @@ function Address() {
           {tr('nav.noExt')}
         </button>
       )}
+      {url && (() => {
+        let host = '';
+        let origin = '';
+        try {
+          const parsed = new URL(url);
+          host = parsed.hostname.toLowerCase();
+          origin = parsed.origin;
+        } catch {}
+        const z = (ui.runtime[t.id]?.zoom as number) ?? (host ? state.zooms[host] : 1) ?? 1;
+        const pct = Math.round(z * 100);
+        const siteOff = !!(host && state.shieldAllow[host]);
+        const shieldOn = state.shield !== false && !siteOff;
+        const blocked = (host && ui.shieldCounts[host]) || 0;
+        const matches =
+          !ui.private && origin.startsWith('https://')
+            ? ui.vault.filter((v) => v.url === origin)
+            : [];
+        return (
+          <>
+            {pct !== 100 && (
+              <button
+                type="button"
+                className="addr-pill"
+                title="Reset zoom (Ctrl/⌘ + 0)"
+                onClick={() => setZoom('reset', t)}
+              >
+                {pct}%
+              </button>
+            )}
+            {matches.length > 0 && (
+              <Btn
+                label={tr('vault.autofill')}
+                onClick={async () => {
+                  const ok = await api('autofill', t.id, matches[0].id);
+                  toast(ok ? tr('vault.autofilled') : tr('vault.autofillNone'));
+                }}
+              >
+                <KeyRound size={16} />
+              </Btn>
+            )}
+            {host && (
+              <Btn
+                label={shieldOn ? tr('shield.on', { n: blocked }) : tr('shield.off')}
+                onClick={() => toggleShieldSite(host)}
+              >
+                {shieldOn ? <Shield size={16} color="#97dbce" /> : <ShieldOff size={16} />}
+              </Btn>
+            )}
+          </>
+        );
+      })()}
       <Btn label={tr('nav.bookmark')} onClick={mark} disabled={!url}>
         <Star
           size={21}
@@ -245,6 +305,7 @@ function Address() {
   );
 }
 export function tabMenu(e: React.MouseEvent, t: Tab) {
+  const r = ui.runtime[t.id];
   menu(e, [
     [
       t.pin ? tr('tab.unpin') : tr('tab.pin'),
@@ -253,6 +314,18 @@ export function tabMenu(e: React.MouseEvent, t: Tab) {
         sortTabs();
       },
     ],
+    ...(t.url && !t.home
+      ? [
+          [
+            r?.muted ? tr('tab.unmute') : tr('tab.mute'),
+            () => api('action', t.id, 'mute'),
+          ],
+          [
+            ui.splitTabId === t.id ? tr('split.off') : tr('split.on'),
+            () => toggleSplit(t.id),
+          ],
+        ]
+      : []),
     [tr('tab.duplicate'), () => add(t.home ? '' : t.url)],
     ...(t.url
       ? [
@@ -308,6 +381,20 @@ export function Toolbar() {
                 />
               )}
               <Icon l={a.home ? { ...a, url: '' } : a} size={19} />
+              {(ui.runtime[a.id]?.audible || ui.runtime[a.id]?.muted) && (
+                <button
+                  type="button"
+                  className="tab-audio"
+                  aria-label={ui.runtime[a.id]?.muted ? tr('tab.unmute') : tr('tab.mute')}
+                  title={ui.runtime[a.id]?.muted ? tr('tab.unmute') : tr('tab.mute')}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    api('action', a.id, 'mute');
+                  }}
+                >
+                  {ui.runtime[a.id]?.muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                </button>
+              )}
               {!a.pin && (
                 <>
                   <span className="grow cut">{a.home ? tr('tab.new') : a.name}</span>
@@ -400,6 +487,12 @@ export function Toolbar() {
                 )}
               </Btn>
             ))}
+        <Btn label={tr('pal.title') + ' (Ctrl/⌘ + K)'} onClick={() => { ui.palette = true; update(false); }}>
+          <Command size={17} />
+        </Btn>
+        <Btn label={ui.splitTabId ? tr('split.off') : tr('split.on')} onClick={() => toggleSplit()}>
+          <Columns2 size={18} color={ui.splitTabId ? '#d7c9a6' : undefined} />
+        </Btn>
         <Btn label={tr('nav.allTabs')} onClick={() => panel('Tabs')}>
           <ChevronDown size={20} />
         </Btn>

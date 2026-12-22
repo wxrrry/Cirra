@@ -208,6 +208,27 @@ let app;
   assert.equal(await p.locator('.ext-toolbar-icon').count(), 1);
   console.log('PASS extension icon, description, version, toolbar pin, and popup window');
 
+  // 8b. Verify Cirra Shield, proxy switching, and Command Palette
+  const blockedAd = await p.evaluate(() =>
+    window.cirra.call('shieldCheck', { url: 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js', resourceType: 'script', referrer: 'https://example.com/' }, true, {}),
+  );
+  const allowedYt = await p.evaluate(() =>
+    window.cirra.call('shieldCheck', { url: 'https://rr1.googlevideo.com/videoplayback', resourceType: 'xhr', referrer: 'https://www.youtube.com/' }, true, {}),
+  );
+  const allowedSite = await p.evaluate(() =>
+    window.cirra.call('shieldCheck', { url: 'https://example.com/app.js', resourceType: 'script', referrer: 'https://example.com/' }, true, {}),
+  );
+  assert.equal(blockedAd, true, 'Shield should block ad tracker');
+  assert.equal(allowedYt, false, 'Shield must not block YouTube video');
+  assert.equal(allowedSite, false, 'Shield must not block normal site scripts');
+  await p.evaluate(() => window.cirra.call('applyProxy', { proxyMode: 'system', proxyRules: '' }));
+  await p.locator('[aria-label="Закрыть панель"]').click();
+  await p.locator('[aria-label*="Командная палитра"]').click();
+  await p.locator('.palette').waitFor({ state: 'visible' });
+  await p.keyboard.press('Escape');
+  await p.locator('.palette').waitFor({ state: 'hidden' });
+  console.log('PASS Cirra Shield, proxy switching, and Command Palette');
+
   console.log('ALL IMPROVEMENTS TESTS PASSED');
 })()
   .catch((e) => {

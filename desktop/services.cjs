@@ -1,9 +1,12 @@
 const { app, session, dialog, shell, clipboard, safeStorage, BrowserWindow, net } = require('electron');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const { spawn } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const { valid } = require('./browser.cjs');
 const { call, write } = require('./core.cjs');
+const shield = require('./shield.cjs');
 
 const FAHRENHEIT_REGIONS = new Set(['US', 'BS', 'BZ', 'KY', 'PW']);
 
@@ -235,13 +238,29 @@ const clear = async (ses) => {
   await Promise.all([ses.clearStorageData(), ses.clearCache(), ses.clearAuthCache()]);
 };
 
+function applySessionProxy(ses, st) {
+  const mode = st?.proxyMode || 'system';
+  if (mode === 'direct') {
+    return ses.setProxy({ mode: 'direct' }).catch(() => {});
+  }
+  if (mode === 'custom' && typeof st?.proxyRules === 'string' && st.proxyRules.trim()) {
+    return ses.setProxy({ mode: 'fixed_servers', proxyRules: st.proxyRules.trim() }).catch(() => {});
+  }
+  return ses.setProxy({ mode: 'system' }).catch(() => {});
+}
+
+function applyProxyAll(ctx) {
+  const list = [...ctx.sessions.values(), ...(ctx.cleanSessions ? ctx.cleanSessions.values() : [])];
+  return Promise.all(list.map((ses) => applySessionProxy(ses, ctx.state)));
+}
+
 function configureSession(ctx, ses, id) {
   const sys = getSystemLocaleInfo();
   const ua = cleanUserAgent(app.userAgentFallback);
   const getAcceptLang = () =>
     buildAcceptLanguage(ctx.state?.locale || sys.locale, sys.languages);
   ses.setUserAgent(ua, getAcceptLang());
-  ses.setProxy({ mode: 'system' }).catch(() => {});
+  applySessionProxy(ses, ctx.state);
 
   function permitted(wc, permission, url) {
     if (!wc || wc.isDestroyed() || !valid(url) || !valid(wc.getURL())) return false;
@@ -255,6 +274,16 @@ function configureSession(ctx, ses, id) {
   );
   ses.setDevicePermissionHandler(() => false);
   ses.on('will-download', (_, item) => download(ctx, id, item));
+  ses.webRequest.onBeforeRequest((details, cb) => {
+    const enabled = ctx.state?.shield !== false;
+    if (shield.shouldBlock(details, enabled, ctx.state?.shieldAllow)) {
+      const host = shield.getHost(details.referrer || details.webContents?.getURL?.() || '');
+      if (host) ctx.send('shield', { host });
+      cb({ cancel: true });
+      return;
+    }
+    cb({ cancel: false });
+  });
   ses.webRequest.onBeforeSendHeaders((details, cb) => {
     const headers = { ...details.requestHeaders };
     headers['Accept-Language'] = getAcceptLang();
@@ -768,9 +797,106 @@ async function fetchFavicon(rawUrl) {
   return '';
 }
 
+async function autofill(ctx, tabId, credId) {
+  if (ctx.private || !(await safeStorage.isAsyncEncryptionAvailable())) return false;
+  const view = ctx.views.get(tabId);
+  const wc = view?.webContents;
+  if (!wc || wc.isDestroyed()) return false;
+  const pageUrl = wc.getURL();
+  if (!valid(pageUrl) || !pageUrl.startsWith('https://')) return false;
+  const entry = ctx.vault.find((v) => v.id === credId);
+  if (!entry || new URL(entry.url).origin !== new URL(pageUrl).origin) return false;
+  const ciphertext = await call('vault', { action: 'copy', id: credId });
+  const password = (await safeStorage.decryptStringAsync(Buffer.from(ciphertext, 'base64'))).result;
+  const script = `(() => {
+    const user = ${JSON.stringify(String(entry.name || ''))};
+    const pass = ${JSON.stringify(String(password || ''))};
+    const setVal = (el, val) => {
+      if (!el) return false;
+      const proto = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+      if (proto && proto.set) proto.set.call(el, val);
+      else el.value = val;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    };
+    const passInputs = [...document.querySelectorAll('input[type="password"]')].filter((el) => el.offsetParent !== null);
+    if (!passInputs.length) return false;
+    const pEl = passInputs[0];
+    setVal(pEl, pass);
+    if (user) {
+      const form = pEl.form || document;
+      const userInputs = [...form.querySelectorAll('input[type="email"], input[type="text"], input[name*="user" i], input[name*="mail" i], input[name*="login" i], input:not([type])')]
+        .filter((el) => el.offsetParent !== null && el !== pEl);
+      if (userInputs.length) setVal(userInputs[userInputs.length - 1], user);
+    }
+    return true;
+  })()`;
+  return wc.executeJavaScript(script, true);
+}
+
+async function installUpdate(ctx, downloadUrl) {
+  if (
+    typeof downloadUrl !== 'string' ||
+    (!downloadUrl.startsWith('https://github.com/wxrrry/Cirra/') &&
+      !downloadUrl.startsWith('https://objects.githubusercontent.com/'))
+  ) {
+    throw Error('Invalid update URL');
+  }
+  const res = await net.fetch(downloadUrl, {
+    credentials: 'omit',
+    signal: AbortSignal.timeout(180000),
+    headers: { 'User-Agent': 'Cirra/' + app.getVersion() },
+  });
+  if (!res.ok || !res.body) throw Error('Download failed');
+  const total = Number(res.headers.get('content-length') || 0);
+  const fileName = decodeURIComponent(path.basename(new URL(res.url || downloadUrl).pathname)) || 'Cirra-update';
+  const dest =
+    process.platform === 'win32'
+      ? path.join(os.tmpdir(), 'Cirra-Setup-x64.exe')
+      : path.join(app.getPath('downloads'), fileName);
+  const out = fs.createWriteStream(dest);
+  let received = 0;
+  let lastPct = -1;
+  try {
+    for await (const chunk of res.body) {
+      out.write(chunk);
+      received += chunk.length;
+      if (total > 0) {
+        const pct = Math.min(100, Math.floor((received * 100) / total));
+        if (pct !== lastPct) {
+          lastPct = pct;
+          ctx.send('updateProgress', pct);
+        }
+      }
+    }
+    await new Promise((resolve, reject) => {
+      out.end(() => resolve());
+      out.on('error', reject);
+    });
+  } catch (e) {
+    out.destroy();
+    throw e;
+  }
+  ctx.send('updateProgress', 100);
+  if (process.platform === 'win32' && dest.toLowerCase().endsWith('.exe')) {
+    const child = spawn(dest, ['/UPDATE'], { detached: true, stdio: 'ignore' });
+    child.unref();
+    setTimeout(() => app.quit(), 400);
+    return { launched: true, path: dest };
+  }
+  if (process.platform === 'darwin') {
+    await shell.openPath(dest);
+    return { launched: true, path: dest };
+  }
+  shell.showItemInFolder(dest);
+  return { launched: false, path: dest };
+}
+
 module.exports = {
   getSession,
   getCleanSession,
+  applyProxyAll,
   networkInfo,
   cleanUserAgent,
   getSystemLocaleInfo,
@@ -779,10 +905,12 @@ module.exports = {
   control,
   listVault,
   credential,
+  autofill,
   extension,
   weather,
   locate,
   checkUpdate,
+  installUpdate,
   fetchFavicon,
   bookmarks,
 };

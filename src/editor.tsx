@@ -16,6 +16,7 @@ import {
   themes,
   sortTabs,
 } from './store';
+import { t as tr } from './i18n';
 export const symbols = ['Orbit', 'Briefcase', 'Compass', 'Cloud', 'Heart', 'Music', 'Star'];
 export function Editor() {
   const { type, item } = ui.modal;
@@ -146,19 +147,19 @@ export function Editor() {
         {type === 'Confirm' ? (
           <p>{d.text}</p>
         ) : (
-          type !== 'Tab group' && field('name', vault ? 'Username' : 'Name')
+          type !== 'Tab group' && field('name', vault ? tr('dlg.username') : tr('dlg.name'))
         )}
-        {(link || vault) && field('url', 'Website URL')}
-        {type === 'Bookmark' && field('category', 'Save to', categories)}
+        {(link || vault) && field('url', tr('dlg.url'))}
+        {type === 'Bookmark' && field('category', tr('dlg.category'), categories)}
         {(link || type === 'Tab group') &&
-          field('group', type === 'Bookmark' ? 'Folder (optional)' : 'Group name', undefined, '', link)}
+          field('group', tr('dlg.group'), undefined, '', link)}
         {type === 'Shortcut' &&
-          field('icon', 'Icon · emoji, initials or leave blank', undefined, '', true)}
+          field('icon', tr('dlg.icon'), undefined, '', true)}
         {isSpace && (
           <>
-            {field('icon', 'Symbol', symbols, symbols[0])}
+            {field('icon', tr('dlg.icon'), symbols, symbols[0])}
             <label>
-              Background
+              {tr('dlg.baseTheme')}
               <select
                 value={d.background || allThemes()[d.theme || 0]}
                 onChange={(e) => set({ ...d, background: e.target.value })}
@@ -172,10 +173,10 @@ export function Editor() {
         )}
         {type === 'Theme' && (
           <>
-            {field('base', 'Environment', themes, themes[0])}
+            {field('base', tr('dlg.baseTheme'), themes, themes[0])}
             {['tint', 'accent'].map((k, i) => (
               <label className="row" key={k}>
-                {i ? 'Accent' : 'Sky tint'}
+                {i ? tr('dlg.accent') : tr('dlg.tint')}
                 <input
                   type="color"
                   value={d[k] || (i ? '#eee1b1' : '#375967')}
@@ -187,7 +188,7 @@ export function Editor() {
         )}
         {vault && (
           <>
-            {field('password', 'Password')}
+            {field('password', tr('dlg.password'))}
             <div className="row">
               <button
                 type="button"
@@ -202,7 +203,7 @@ export function Editor() {
                 }
               >
                 <RefreshCw size={15} />
-                Generate
+                {tr('dlg.generate')}
               </button>
               <button type="button" className="chip" onClick={() => see(!visible)}>
                 {visible ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -222,14 +223,14 @@ export function Editor() {
                 done();
               }}
             >
-              Remove
+              {tr('home.remove')}
             </button>
           )}
           <span className="grow" />
           <button type="button" className="chip" onClick={done}>
-            Cancel
+            {tr('dlg.cancel')}
           </button>
-          <button className="primary">{type === 'Confirm' ? d.button || 'Delete' : 'Save'}</button>
+          <button className="primary">{type === 'Confirm' ? d.button || tr('dlg.delete') : tr('dlg.save')}</button>
         </div>
       </form>
     </div>
