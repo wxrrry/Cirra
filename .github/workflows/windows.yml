@@ -17,7 +17,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -41,6 +41,22 @@ jobs:
           if (Test-Path "branding") {
             Compress-Archive -Path "branding/*" -DestinationPath "artifacts/Cirra-Brand.zip" -Force
           }
+      - name: Build Windows Setup installer
+        shell: pwsh
+        run: |
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue)?.Source
+          if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          if (!(Test-Path $iscc)) { throw "Inno Setup compiler (ISCC.exe) not found" }
+          $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          & $iscc "/DAppVersion=$ver" "installer/cirra.iss"
+          if (!(Test-Path "artifacts/Cirra-Setup-x64.exe")) { throw "Missing artifacts/Cirra-Setup-x64.exe" }
+          Get-Item "artifacts/Cirra-Setup-x64.exe" | Select-Object Name, Length
       - uses: actions/upload-artifact@v4
         with:
           name: windows-dist
@@ -58,12 +74,20 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run package
-      - name: Verify and archive macOS build
+      - name: Verify, archive and build DMG for macOS
         run: |
           test -f "release/Cirra.app/Contents/MacOS/Cirra"
           test -f "release/Cirra.app/Contents/Resources/app.asar"
           mkdir -p artifacts
           ditto -c -k --sequesterRsrc --keepParent release/Cirra.app artifacts/Cirra-macOS-arm64.zip
+          rm -rf dmg-stage
+          mkdir -p dmg-stage
+          cp -R release/Cirra.app dmg-stage/Cirra.app
+          ln -s /Applications dmg-stage/Applications
+          hdiutil create -volname "Cirra" -srcfolder dmg-stage -ov -format UDZO artifacts/Cirra-macOS-arm64.dmg
+          rm -rf dmg-stage
+          test -s "artifacts/Cirra-macOS-arm64.dmg"
+          ls -lh artifacts/
       - uses: actions/upload-artifact@v4
         with:
           name: macos-dist
@@ -88,7 +112,7 @@ jobs:
       - name: Generate SHA256SUMS.txt
         run: |
           cd dist-assets
-          sha256sum *.zip > SHA256SUMS.txt
+          sha256sum *.exe *.dmg *.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
       - name: Upload assets to GitHub Release
         env:
