@@ -1,0 +1,335 @@
+import { useSyncExternalStore } from 'react';
+export const id = () => crypto.randomUUID() as string;
+export const themes = ['Cloudscape', 'Obsidian', 'Dune', 'Abyss', 'Mono', 'Forest'];
+export const accents = ['#d7c9a6', '#bec6d9', '#ffcea0', '#87d5d3', '#e4e4e4', '#bfdbab'];
+export const engines: Record<string, string> = {
+  Google: 'https://www.google.com/search?q=%s',
+  Bing: 'https://www.bing.com/search?q=%s',
+  DuckDuckGo: 'https://duckduckgo.com/?q=%s',
+  Brave: 'https://search.brave.com/search?q=%s',
+};
+export const categories = ['Bookmarks', 'Reading List', 'Collections', 'Saved Pages', 'Favorites'];
+export type Link = {
+  id: string;
+  name: string;
+  url: string;
+  icon?: string;
+  group?: string;
+  category?: string;
+  time?: number;
+};
+export type Tab = {
+  id: string;
+  url: string;
+  name: string;
+  icon?: string;
+  pin?: boolean;
+  group?: string;
+  home?: boolean;
+};
+export const blank = (url = ''): Tab => ({ id: id(), name: url ? domain(url) : 'New Tab', url });
+export function domain(url: string) {
+  try {
+    return new URL(url).host.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
+export function web(q: string) {
+  q = q.trim();
+  try {
+    const u = new URL(
+      /^https?:\/\//i.test(q) ? q : (/^(localhost|127\.|\[::1\])/i.test(q) ? 'http://' : 'https://') + q,
+    );
+    if (
+      u.username ||
+      u.password ||
+      !u.hostname ||
+      (!/^https?:\/\//i.test(q) && !/[.:]/.test(u.hostname) && u.hostname !== 'localhost')
+    )
+      return '';
+    return u.href;
+  } catch {
+    return '';
+  }
+}
+export function resolve(q: string) {
+  return web(q) || (engines[state.engine] || state.custom).replace('%s', encodeURIComponent(q.trim()));
+}
+const defaults = ['YouTube', 'GitHub', 'Notion', 'Spotify', 'Reddit', 'Figma', 'Discord', 'X', 'Amazon'];
+export const space = (name = 'Personal', theme = 0, icon = 'Orbit') => {
+  const tab = blank();
+  return {
+    id: id(),
+    name,
+    theme,
+    icon,
+    accent: '',
+    brightness: 100,
+    dark: false,
+    tabs: [tab],
+    current: tab.id,
+    links: defaults.map((name) => ({
+      id: id(),
+      name,
+      url: 'https://' + name.toLowerCase() + (name === 'Notion' ? '.so' : '.com'),
+      icon: name,
+    })) as Link[],
+    library: [] as Link[],
+    history: [] as Link[],
+    usage: {} as Record<
+      string,
+      { seconds: number; domains: Record<string, number>; tabs: number; downloads: number }
+    >,
+    permissions: {} as Record<string, boolean>,
+  };
+};
+export type Space = ReturnType<typeof space>;
+const initial = space();
+export const state = {
+  spaces: [initial, space('Work', 1, 'Briefcase'), space('Research', 5, 'Compass')],
+  active: initial.id,
+  engine: 'Google',
+  custom: 'https://www.google.com/search?q=%s',
+  clock: true,
+  h12: false,
+  size: 100,
+  locale: 'en-US',
+  weather: true,
+  city: null as null | { name: string; lat: number; lon: number },
+  fahrenheit: false,
+  preview: true,
+  motion: true,
+  tiles: true,
+  columns: 5,
+  font: 'Inter Variable',
+  compact: false,
+  opacity: 100,
+  restore: true,
+  homepage: '',
+  keepHistory: true,
+  analytics: true,
+  askDownload: true,
+  background: false,
+  remember: true,
+  cookies: true,
+  customThemes: [] as { name: string; base: number; tint: string; accent: string }[],
+};
+export type Section =
+  | 'Spaces'
+  | 'Library'
+  | 'History'
+  | 'Downloads'
+  | 'Extensions'
+  | 'Settings'
+  | 'Vault'
+  | 'Insights'
+  | 'Appearance'
+  | 'Weather'
+  | 'Menu'
+  | 'Brightness'
+  | 'Bookmark'
+  | 'Tabs';
+export const ui = {
+  panel: '' as Section | '',
+  private: false,
+  focus: false,
+  modal: null as any,
+  menu: null as any,
+  toast: '',
+  runtime: {} as Record<string, any>,
+  downloads: [] as any[],
+  extensions: [] as any[],
+  vault: [] as any[],
+  max: false,
+  filter: '',
+  group: '',
+  category: 'Bookmarks',
+  full: false,
+};
+export const current = () => state.spaces.find((s) => s.id === state.active)!;
+export const active = () => current().tabs.find((t) => t.id === current().current)!;
+let version = 0;
+const listeners = new Set<() => void>();
+export const useStateVersion = () =>
+  useSyncExternalStore(
+    (f) => {
+      listeners.add(f);
+      return () => {
+        listeners.delete(f);
+      };
+    },
+    () => version,
+  );
+export const api = (method: string, ...args: any[]): Promise<any> =>
+  (window as any).cirra.call(method, ...args);
+let timer: number;
+export function toast(message: string) {
+  ui.toast = message;
+  clearTimeout(timer);
+  timer = window.setTimeout(() => {
+    ui.toast = '';
+    update(false);
+  }, 3500);
+  update(false);
+}
+export function update(save = true) {
+  // Queue the space and tab snapshot before the layout effect requests a content view.
+  if (save) void api('save', state).catch(() => toast('Could not save your preferences.'));
+  version++;
+  listeners.forEach((f) => f());
+}
+export function dismiss() {
+  ui.modal = ui.menu = null;
+  ui.panel = '';
+  ui.focus = false;
+  ui.filter = '';
+}
+export function panel(p: typeof ui.panel) {
+  const prev = ui.panel;
+  dismiss();
+  ui.panel = p === prev ? '' : p;
+  update(false);
+}
+export function modal(type: string, item: any = {}) {
+  ui.menu = null;
+  ui.modal = { type, item };
+  update(false);
+}
+export function menu(e: React.MouseEvent, items: any[]) {
+  e.preventDefault();
+  e.stopPropagation();
+  ui.menu = { x: e.clientX, y: e.clientY, items };
+  update(false);
+}
+export function showTab(t: Tab) {
+  current().current = t.id;
+  dismiss();
+  update();
+}
+export function today(d = new Date()) {
+  return [
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, '0'),
+    String(d.getDate()).padStart(2, '0'),
+  ].join('-');
+}
+export function stats(s: Space) {
+  return (s.usage[today()] ??= { seconds: 0, domains: {}, tabs: 0, downloads: 0 });
+}
+export function add(url = '', background = false) {
+  let s = current(),
+    t = blank(url);
+  s.tabs.push(t);
+  if (state.analytics && !ui.private) stats(s).tabs++;
+  if (!background) showTab(t);
+  else update();
+  return t;
+}
+export function close(t: Tab) {
+  let s = current(),
+    i = s.tabs.indexOf(t);
+  s.tabs.splice(i, 1);
+  if (!s.tabs.length) s.tabs.push(blank());
+  if (s.current === t.id) s.current = s.tabs[Math.max(0, i - 1)].id;
+  delete ui.runtime[t.id];
+  dismiss();
+  update();
+}
+export function go(url: string) {
+  if (!url) return;
+  const t = active();
+  dismiss();
+  t.home = false;
+  t.url = url;
+  t.icon = '';
+  t.name = domain(url);
+  if (ui.runtime[t.id]) api('navigate', t.id, url);
+  update();
+}
+export function home() {
+  if (state.homepage) go(state.homepage);
+  else {
+    const t = active();
+    if (t.url && !t.home) {
+      t.home = true;
+      ui.runtime[t.id] ??= {};
+      ui.runtime[t.id].atStart = false;
+    }
+    dismiss();
+    update();
+  }
+}
+export function nav(cmd: string) {
+  const t = active();
+  dismiss();
+  if (t.url && t.home && ['back', 'forward'].includes(cmd)) t.home = false;
+  else if (cmd === 'back' && !ui.runtime[t.id]?.back) {
+    t.home = true;
+    ui.runtime[t.id] ??= {};
+    ui.runtime[t.id].atStart = true;
+  } else if (t.home || !t.url) {
+    update(false);
+    return;
+  } else api('action', t.id, cmd);
+  update();
+}
+export function move<T>(arr: T[], from: T, to: T) {
+  const a = arr.indexOf(from),
+    b = arr.indexOf(to);
+  if (a < 0 || b < 0) return;
+  arr.splice(a, 1);
+  arr.splice(b, 0, from);
+}
+export function drag<T extends { id: string }>(list: T[], item: T, after?: () => void) {
+  return {
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => {
+      e.dataTransfer.setData('cirra', item.id);
+    },
+    onDragOver: (e: React.DragEvent) => e.preventDefault(),
+    onDrop: (e: React.DragEvent) => {
+      const src = list.find((i) => i.id === e.dataTransfer.getData('cirra'));
+      if (src) {
+        move(list, src, item);
+        after?.();
+        update();
+      }
+    },
+  };
+}
+export function sortTabs() {
+  current().tabs.sort((a, b) => Number(!!b.pin) - Number(!!a.pin));
+}
+export function selectSpace(s: Space) {
+  state.active = s.id;
+  ui.group = '';
+  dismiss();
+  update();
+}
+export function mark() {
+  const t = active(),
+    old = current().library.find((l) => l.url === t.url);
+  if (t.url && !t.home)
+    modal(
+      'Bookmark',
+      old || { id: id(), name: t.name, url: t.url, icon: t.icon, category: 'Bookmarks' },
+    );
+}
+export function theme(s = current()) {
+  return state.customThemes[s.theme - themes.length];
+}
+export function thumb(n: number) {
+  return 'url(assets/' + (state.customThemes[n - themes.length]?.base ?? n) + '.webp)';
+}
+export const allThemes = () => themes.concat(state.customThemes.map((t) => t.name));
+export const favicon = (l: Link | Tab) =>
+  l.icon?.startsWith('data:image/')
+    ? l.icon
+    : defaults.includes(l.icon || '')
+      ? 'assets/' + l.icon + '.svg'
+      : l.icon
+        ? ''
+        : defaults.find((n) => domain(l.url).split('.')[0] === n.toLowerCase())
+          ? 'assets/' + defaults.find((n) => domain(l.url).split('.')[0] === n.toLowerCase()) + '.svg'
+          : '';

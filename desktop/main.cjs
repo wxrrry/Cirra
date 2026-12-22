@@ -1,0 +1,193 @@
+const { app, BrowserWindow, ipcMain, Menu, session, powerMonitor } = require('electron');
+const { randomUUID } = require('node:crypto'),
+  path = require('node:path'),
+  { pathToFileURL } = require('node:url');
+const browser = require('./browser.cjs'),
+  services = require('./services.cjs');
+const { read, write } = services;
+app.setName('Cirra');
+if (!app.isPackaged && process.env.CIRRA_TEST_PROFILE)
+  app.setPath('userData', process.env.CIRRA_TEST_PROFILE);
+app.enableSandbox();
+const contexts = new Map(),
+  home = path.resolve(__dirname, '../dist/index.html');
+const prefs = {
+  sandbox: true,
+  webSecurity: true,
+  contextIsolation: true,
+  nodeIntegration: false,
+  webviewTag: false,
+};
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    const win = Array.from(contexts.values())[0]?.win;
+    if (win) {
+      win.restore();
+      win.focus();
+    }
+  });
+  app.whenReady().then(() => {
+    Menu.setApplicationMenu(null);
+    return open(false);
+  });
+  app.on('window-all-closed', () => app.quit());
+}
+async function open(priv) {
+  const key = randomUUID();
+  const win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 930,
+    minHeight: 640,
+    show: false,
+    frame: false,
+    backgroundColor: '#617d7b',
+    icon: path.resolve(__dirname, '../dist/assets/icon.ico'),
+    webPreferences: { ...prefs, partition: 'ui-' + key, preload: path.join(__dirname, 'preload.cjs') },
+  });
+  const wc = win.webContents;
+  const ctx = {
+    win,
+    key,
+    private: priv,
+    sessions: new Map(),
+    views: new Map(),
+    items: new Map(),
+    state: priv ? null : read('profile', null),
+    downloads: priv ? [] : read('downloads', []),
+    extensions: priv ? [] : read('extensions', []),
+    vault: priv ? [] : read('vault', []),
+    session: (id) => services.getSession(ctx, id),
+    send: (type, data) => {
+      if (!wc.isDestroyed()) wc.send('cirra-event', type, data);
+    },
+  };
+  contexts.set(wc.id, ctx);
+  ctx.downloads.forEach((d) => {
+    if (d.status === 'progressing') d.status = 'interrupted';
+  });
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  wc.on('will-navigate', (e) => e.preventDefault());
+  wc.session.setPermissionRequestHandler((w, p, c) => c(false));
+  browser.keys(ctx, wc);
+  if (ctx.state && !ctx.state.cookies)
+    await Promise.all(
+      ctx.state.spaces.map((s) => ctx.session(s.id).clearStorageData({ storages: ['cookies'] })),
+    );
+  for (const e of ctx.extensions)
+    if (e.enabled) {
+      try {
+        await ctx.session(e.space).extensions.loadExtension(e.path);
+      } catch {
+        e.enabled = false;
+      }
+    }
+  win.on('resize', () => browser.resize(ctx));
+  for (const event of ['maximize', 'unmaximize'])
+    win.on(event, () => ctx.send('max', win.isMaximized()));
+  win.once('ready-to-show', () => {
+    if (!priv && !process.env.CIRRA_WINDOWED) win.maximize();
+    win.show();
+  });
+  const wid = wc.id;
+  win.on('close', () => {
+    for (const id of ctx.views.keys()) browser.drop(ctx, id);
+    for (const i of ctx.items.values()) i.cancel();
+    if (!priv && ctx.state) write('profile', ctx.state);
+    for (const ses of ctx.sessions.values()) {
+      if (priv) services.clear(ses).catch(() => {});
+      else if (!ctx.state.cookies) ses.clearStorageData({ storages: ['cookies'] }).catch(() => {});
+    }
+  });
+  win.once('closed', () => contexts.delete(wid));
+  await win.loadFile(home);
+}
+ipcMain.handle('cirra', async (event, method, ...args) => {
+  const ctx = contexts.get(event.sender.id);
+  if (
+    !ctx ||
+    event.senderFrame !== ctx.win.webContents.mainFrame ||
+    event.senderFrame.url !== pathToFileURL(home).href
+  )
+    throw Error('Untrusted caller');
+  const [a, b, c] = args;
+  switch (method) {
+    case 'init':
+      return {
+        state: ctx.state,
+        ui: {
+          private: ctx.private,
+          max: ctx.win.isMaximized(),
+          downloads: ctx.downloads,
+          extensions: ctx.extensions,
+          vault: services.listVault(ctx),
+        },
+      };
+    case 'save': {
+      const tabs = new Set(a.spaces.flatMap((s) => s.tabs.map((t) => t.id)));
+      for (const id of ctx.views.keys()) if (!tabs.has(id)) browser.drop(ctx, id);
+      for (const s of ctx.state?.spaces || [])
+        if (!a.spaces.some((o) => o.id === s.id)) {
+          const ses = ctx.session(s.id);
+          for (const e of ctx.extensions.filter((e) => e.space === s.id && e.enabled))
+            ses.extensions.removeExtension(e.id);
+          ctx.extensions = ctx.extensions.filter((e) => e.space !== s.id);
+          if (!ctx.private) write('extensions', ctx.extensions);
+          services.clear(ses).catch(() => {});
+          ctx.sessions.delete(s.id);
+        }
+      ctx.state = a;
+      if (!ctx.private) {
+        clearTimeout(ctx.flush);
+        ctx.flush = setTimeout(() => {
+          try {
+            write('profile', ctx.state);
+          } catch {
+            ctx.send('toast', 'Could not save your profile.');
+          }
+        }, 250);
+      }
+      return;
+    }
+    case 'view':
+      return browser.show(ctx, ...args);
+    case 'navigate':
+      if (browser.valid(b))
+        ctx.views
+          .get(a)
+          ?.webContents.loadURL(b)
+          .catch(() => {});
+      return;
+    case 'action':
+      return browser.action(ctx, a, b);
+    case 'window':
+      if (a === 0) ctx.win.minimize();
+      if (a === 1) ctx.win.isMaximized() ? ctx.win.unmaximize() : ctx.win.maximize();
+      if (a === 2) ctx.win.close();
+      return;
+    case 'private':
+      return open(true);
+    case 'engaged':
+      return !!ctx.visible && ctx.win.isFocused() && powerMonitor.getSystemIdleTime() < 90;
+    case 'sites':
+      return [...new Set((await ctx.session(a).cookies.get({})).map((k) => k.domain))].sort();
+    case 'clear':
+      return services.clear(ctx.session(a));
+    case 'download':
+      return services.control(ctx, a, b);
+    case 'credential':
+      return services.credential(ctx, a, b);
+    case 'extension':
+      return services.extension(ctx, a, b, c);
+    case 'cities':
+    case 'weather':
+      return services.weather(method, a, b);
+    case 'export':
+    case 'import':
+      return services.bookmarks(ctx, method, a);
+    default:
+      throw Error('Unknown command');
+  }
+});

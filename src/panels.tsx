@@ -1,0 +1,819 @@
+import React, { useEffect, useState } from 'react';
+import {
+  X,
+  Plus,
+  ChevronRight,
+  Trash2,
+  Pencil,
+  Copy,
+  FolderOpen,
+  Orbit,
+  Briefcase,
+  Cloud,
+  Heart,
+  Music,
+  Star,
+  Compass,
+  RotateCw,
+  FileDown,
+  Search,
+  Check,
+  LockKeyhole,
+  Globe,
+  Ellipsis,
+  Shield,
+} from 'lucide-react';
+import {
+  active,
+  add,
+  allThemes,
+  api,
+  blank,
+  categories,
+  close,
+  current,
+  domain,
+  drag,
+  go,
+  id,
+  menu,
+  modal,
+  panel,
+  selectSpace,
+  showTab,
+  space,
+  state,
+  theme,
+  thumb,
+  toast,
+  today,
+  ui,
+  update,
+  web,
+  type Link,
+  type Section,
+} from './store';
+import { Btn, Icon, tabMenu } from './shell';
+import { Preferences, Checkbox, Range } from './settings';
+const confirm = (title: string, text: string, action: () => any, button = 'Delete') =>
+  modal('Confirm', { title, text, action, button });
+function Filter() {
+  return (
+    <label className="field row">
+      <Search size={17} />
+      <input
+        aria-label="Filter"
+        value={ui.filter}
+        placeholder="Search..."
+        onChange={(e) => {
+          ui.filter = e.target.value;
+          update(false);
+        }}
+      />
+    </label>
+  );
+}
+function match(l: Link) {
+  return (l.name + ' ' + l.url + ' ' + (l.group || '')).toLowerCase().includes(ui.filter.toLowerCase());
+}
+export function Jump({ to, label = to }: { to: Section; label?: string }) {
+  return (
+    <button className="entry" onClick={() => panel(to)}>
+      {label}
+      <ChevronRight size={17} />
+    </button>
+  );
+}
+export function Private() {
+  return (
+    <button className="entry" onClick={() => api('private')}>
+      New private window
+      <Shield size={17} />
+    </button>
+  );
+}
+function Spaces() {
+  return (
+    <>
+      <button className="primary" onClick={() => modal('Space')}>
+        <Plus size={16} />
+        New Space
+      </button>
+      {state.spaces.map((s) => {
+        const Icon = ({ Orbit, Compass, Briefcase, Cloud, Heart, Music, Star } as any)[s.icon] || Orbit;
+        return (
+          <div
+            key={s.id}
+            className={'row line ' + (s === current() ? 'selected' : '')}
+            {...drag(state.spaces, s)}
+          >
+            <button className="row grow info" onClick={() => selectSpace(s)}>
+              <div className="swatch" style={{ width: 68, backgroundImage: thumb(s.theme) }}>
+                <Icon size={20} />
+              </div>
+              <div className="grow cut">
+                {s.name}
+                <small className="cut">
+                  {s.tabs.length} {s.tabs.length === 1 ? 'tab' : 'tabs'} · {allThemes()[s.theme]}
+                </small>
+              </div>
+            </button>
+            <Btn label="Edit space" onClick={() => modal('Space', s)}>
+              <Pencil size={16} />
+            </Btn>
+            <Btn
+              label="Duplicate space"
+              onClick={() => {
+                const copy = structuredClone(s);
+                copy.id = id();
+                copy.name += ' copy';
+                copy.history = [];
+                copy.permissions = {};
+                copy.usage = {};
+                for (const t of copy.tabs) {
+                  if (t.id === copy.current) {
+                    t.id = id();
+                    copy.current = t.id;
+                  } else t.id = id();
+                }
+                state.spaces.push(copy);
+                update();
+              }}
+            >
+              <Copy size={16} />
+            </Btn>
+            <Btn
+              label="Delete space"
+              disabled={state.spaces.length === 1}
+              onClick={() =>
+                confirm(
+                  'Delete ' + s.name + '?',
+                  'Tabs, site data and saved links in this Space will be removed.',
+                  () => {
+                    state.spaces.splice(state.spaces.indexOf(s), 1);
+                    if (state.active === s.id) selectSpace(state.spaces[0]);
+                  },
+                )
+              }
+            >
+              <Trash2 size={16} />
+            </Btn>
+          </div>
+        );
+      })}
+      <small>Drag to reorder. Each Space has separate cookies and tabs.</small>
+    </>
+  );
+}
+function Appearance() {
+  const s = current();
+  return (
+    <>
+      <div className="gallery">
+        {allThemes().map((n, i) => (
+          <button
+            className={s.theme === i ? 'chosen' : ''}
+            key={i}
+            onClick={() => {
+              s.theme = i;
+              s.accent = '';
+              update();
+            }}
+          >
+            <div
+              style={{
+                backgroundImage: thumb(i),
+                boxShadow: state.customThemes[i - 6]
+                  ? 'inset 0 0 0 100px ' + state.customThemes[i - 6].tint + '77'
+                  : '',
+              }}
+            />
+            <span>{n}</span>
+            {s.theme === i && <Check size={16} />}
+          </button>
+        ))}
+      </div>
+      <button className="chip" onClick={() => modal('Theme')}>
+        <Plus size={17} />
+        Custom theme
+      </button>
+      <Range obj={s} name="brightness" label="Brightness" min={40} max={140} />
+      <Checkbox obj={s} name="dark" label="Dark appearance" />
+    </>
+  );
+}
+function Weather() {
+  const [cities, set] = useState<any[]>([]),
+    [message, status] = useState('');
+  return (
+    <>
+      <form
+        className="row"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          status('Searching…');
+          set([]);
+          try {
+            const results = await api('cities', new FormData(e.currentTarget).get('city'));
+            set(results);
+            status(results.length ? '' : 'No cities found. Try a nearby town.');
+          } catch {
+            status('Could not reach Open-Meteo. Try again later.');
+          }
+        }}
+      >
+        <input
+          aria-label="City"
+          className="field"
+          placeholder="City name"
+          name="city"
+          minLength={2}
+          required
+        />
+        <button className="primary">Find</button>
+      </form>
+      {message && <small>{message}</small>}
+      {cities.map((c) => (
+        <button
+          key={c.id}
+          className="entry"
+          onClick={() => {
+            state.city = { name: c.name + ', ' + c.country_code, lat: c.latitude, lon: c.longitude };
+            state.weather = true;
+            panel('');
+            update();
+          }}
+        >
+          {[c.name, c.admin1, c.country].filter(Boolean).join(', ')}
+        </button>
+      ))}
+      {state.city && <p>{state.city.name}</p>}
+      <Checkbox name="fahrenheit" label="Use Fahrenheit" />
+      <Checkbox name="weather" label="Show on home screen" />
+      <p>
+        City searches and selected coordinates go to Open-Meteo. Conditions refresh every 15 minutes.
+      </p>
+      <button className="entry" onClick={() => add('https://open-meteo.com/')}>
+        Weather data by Open-Meteo
+        <ChevronRight size={16} />
+      </button>
+    </>
+  );
+}
+function Library() {
+  const s = current(),
+    [sort, set] = useState('Manual');
+  let list = s.library.filter((l) => l.category === ui.category && match(l));
+  if (sort === 'Name') list.sort((a, b) => a.name.localeCompare(b.name));
+  if (sort === 'Newest') list.sort((a, b) => (b.time || 0) - (a.time || 0));
+  async function importLinks() {
+    const data = await api('import');
+    if (!data) return;
+    try {
+      const doc = new DOMParser().parseFromString(data, 'text/html');
+      let count = 0;
+      for (let a of doc.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+        const url = web(a.getAttribute('href') || '');
+        if (!url) continue;
+        let category = categories.find((c) => c === a.dataset.category) || 'Bookmarks';
+        let group =
+          a.dataset.folder ?? a.closest('dl')?.previousElementSibling?.textContent?.trim() ?? '';
+        s.library.push({
+          time: Date.now(),
+          id: id(),
+          name: a.textContent || domain(url),
+          url,
+          category,
+          group,
+        });
+        count++;
+      }
+      update();
+      toast(count + ' links imported');
+    } catch {
+      toast('Could not read the bookmark file.');
+    }
+  }
+  return (
+    <>
+      <Filter />
+      <div className="chips">
+        {categories.map((c) => (
+          <button
+            className={'chip ' + (c === ui.category ? 'chosen' : '')}
+            key={c}
+            onClick={() => {
+              ui.category = c;
+              update(false);
+            }}
+          >
+            {c}
+          </button>
+        ))}
+      </div>
+      <div className="row">
+        <button className="primary" onClick={() => modal('Bookmark', { category: ui.category })}>
+          <Plus size={15} />
+          Link
+        </button>
+        <select value={sort} onChange={(e) => set(e.target.value)}>
+          {['Manual', 'Name', 'Newest'].map((o) => (
+            <option key={o}>{o}</option>
+          ))}
+        </select>
+        <div className="grow" />
+        <button className="chip" onClick={importLinks}>
+          Import
+        </button>
+        <button className="chip" onClick={() => api('export', s.library)}>
+          Export
+        </button>
+      </div>
+      {!list.length && <p>No links here yet. Use the star on a page to save it.</p>}
+      {[...new Set(list.map((l) => l.group || ''))].map((g) => (
+        <div key={g}>
+          {g && <h3>{g}</h3>}
+          {list
+            .filter((l) => (l.group || '') === g)
+            .map((l) => (
+              <div className="row line" key={l.id} {...drag(s.library, l, () => set('Manual'))}>
+                <Visit l={l} />
+                <Btn label="Edit" onClick={() => modal('Bookmark', l)}>
+                  <Pencil size={16} />
+                </Btn>
+                <Btn
+                  label="Delete"
+                  onClick={() => {
+                    s.library.splice(s.library.indexOf(l), 1);
+                    update();
+                  }}
+                >
+                  <X size={16} />
+                </Btn>
+              </div>
+            ))}
+        </div>
+      ))}
+      <small>Saved Pages stores page links. Use the browser menu to save an offline copy.</small>
+    </>
+  );
+}
+function Visit({ l, meta }: { l: Link; meta?: string }) {
+  return (
+    <button className="info grow" onClick={() => go(l.url)}>
+      <Icon l={l} />
+      <div className="grow cut">
+        {l.name}
+        <small className="cut">
+          {domain(l.url)} {meta}
+        </small>
+      </div>
+    </button>
+  );
+}
+function History() {
+  const [date, set] = useState(''),
+    s = current();
+  const list = s.history.filter((l) => match(l) && (!date || today(new Date(l.time!)) === date));
+  const day = new Date();
+  day.setHours(0, 0, 0, 0);
+  const now = day.getTime(),
+    prev = day.setDate(day.getDate() - 1),
+    week = day.setDate(day.getDate() - 5);
+  return (
+    <>
+      <Filter />
+      <div className="row">
+        <input
+          aria-label="Date"
+          className="field"
+          type="date"
+          value={date}
+          onChange={(e) => set(e.target.value)}
+        />
+        <button
+          className="chip"
+          onClick={() =>
+            confirm(
+              'Clear history?',
+              'All visits in ' + s.name + ' will be removed.',
+              () => (s.history = []),
+              'Clear',
+            )
+          }
+        >
+          Clear history
+        </button>
+      </div>
+      {!list.length && <p>No visits to show.</p>}
+      {['Today', 'Yesterday', 'Last 7 days', 'Older'].map((g, i) => {
+        let visits = list.filter(
+          ({ time: t }) => (t! >= now ? 0 : t! >= prev ? 1 : t! >= week ? 2 : 3) === i,
+        );
+        return visits.length ? (
+          <div key={g}>
+            <h3>{g}</h3>
+            {visits.map((l) => (
+              <div key={l.id} className="row line">
+                <Visit l={l} meta={' · ' + new Date(l.time!).toLocaleString(state.locale)} />
+                <Btn
+                  label="Forget visit"
+                  onClick={() => {
+                    s.history.splice(s.history.indexOf(l), 1);
+                    update();
+                  }}
+                >
+                  <X size={15} />
+                </Btn>
+              </div>
+            ))}
+          </div>
+        ) : null;
+      })}
+    </>
+  );
+}
+function size(n: number) {
+  return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1024).toFixed(1) + ' KB';
+}
+function Downloads() {
+  return (
+    <>
+      {!ui.downloads.length && <p>Files you download will appear here.</p>}
+      {ui.downloads.map((d) => {
+        const pending = d.status === 'progressing',
+          complete = d.status === 'completed';
+        const action = (a: string) => api('download', a, d.id).then((msg) => msg && toast(msg));
+        return (
+          <div className="row line" key={d.id}>
+            <FileDown size={20} />
+            <div className="grow">
+              <div className="cut" title={d.name}>
+                {d.name}
+              </div>
+              <small className="cut">
+                {d.type} · {size(d.received)} {pending && d.total > 0 ? ' / ' + size(d.total) : ''} ·{' '}
+                {d.status}
+              </small>
+              {pending ? (
+                <progress value={d.total ? d.received : undefined} max={d.total || 1} />
+              ) : (
+                <small>{new Date(d.time).toLocaleString(state.locale)}</small>
+              )}
+            </div>
+            {complete ? (
+              <>
+                <Btn label="Open file" onClick={() => action('open')}>
+                  <FolderOpen size={17} />
+                </Btn>
+                <Btn label="Show in folder" onClick={() => action('show')}>
+                  <Search size={17} />
+                </Btn>
+              </>
+            ) : (
+              !pending && (
+                <Btn label="Retry" onClick={() => action('retry')}>
+                  <RotateCw size={17} />
+                </Btn>
+              )
+            )}
+            <Btn
+              label={pending ? 'Cancel' : 'Remove'}
+              onClick={() => action(pending ? 'cancel' : 'remove')}
+            >
+              <X size={16} />
+            </Btn>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+function Vault() {
+  const s = current(),
+    [sites, set] = useState<string[]>([]),
+    [origin, site] = useState('');
+  useEffect(() => {
+    api('sites', s.id).then(set);
+  }, [s.id]);
+  const url = active().url;
+  const perms = ['media', 'notifications', 'geolocation', 'clipboard-read', 'fullscreen'];
+  return (
+    <>
+      <Private />
+      <Checkbox name="cookies" label="Keep cookies between sessions" />
+      <button
+        className="entry"
+        onClick={() =>
+          confirm(
+            'Clear site data?',
+            'This signs you out of websites in ' + s.name + '.',
+            async () => {
+              await api('clear', s.id);
+              set([]);
+            },
+            'Clear',
+          )
+        }
+      >
+        Clear cookies, storage and cache ({sites.length} domains with cookies)
+        <Trash2 size={16} />
+      </button>
+      <details>
+        <summary>Stored cookies by domain</summary>
+        {sites.map((h) => (
+          <small className="line cut" key={h}>
+            {h}
+          </small>
+        ))}
+      </details>
+      <h3>Site permissions</h3>
+      <p>Access is blocked by default. Allow permissions for HTTPS sites here, then reload the page.</p>
+      <select aria-label="Site" value={origin} onChange={(e) => site(e.target.value)}>
+        <option value="">Select a website</option>
+        {Array.from(
+          new Set(
+            [
+              url,
+              ...s.history.map((l) => l.url),
+              ...Object.keys(s.permissions).map((k) => k.split('|')[0]),
+            ]
+              .filter(Boolean)
+              .map((u) => new URL(u).origin),
+          ),
+        ).map((o) => (
+          <option key={o}>{o}</option>
+        ))}
+      </select>
+      {origin && !origin.startsWith('https://') && (
+        <small>Only secure HTTPS origins can be granted permissions.</small>
+      )}
+      {origin.startsWith('https://') &&
+        perms.map((p, i) => (
+          <Checkbox
+            key={p}
+            obj={s.permissions}
+            name={origin + '|' + p}
+            label={
+              ['Camera and microphone', 'Notifications', 'Location', 'Clipboard read', 'Full screen'][i]
+            }
+          />
+        ))}
+      <h3>Passwords</h3>
+      {ui.private ? (
+        <p>The password vault is unavailable in private windows.</p>
+      ) : (
+        <>
+          <Checkbox name="remember" label="Allow saving passwords" />
+          <button
+            disabled={!state.remember}
+            className="primary"
+            onClick={() => modal('Password', { url })}
+          >
+            <Plus size={16} />
+            Add password
+          </button>
+          <p>
+            Passwords are encrypted with Windows account protection. Copying places a password on your
+            system clipboard.
+          </p>
+          {ui.vault.map((v) => (
+            <div key={v.id} className="row line">
+              <LockKeyhole size={17} />
+              <div className="grow cut">
+                {domain(v.url)}
+                <small className="cut">{v.name} · ••••••••</small>
+              </div>
+              <Btn
+                label="Copy password"
+                onClick={async () => {
+                  await api('credential', 'copy', v.id);
+                  toast('Password copied');
+                }}
+              >
+                <Copy size={17} />
+              </Btn>
+              <Btn
+                label="Delete password"
+                onClick={() =>
+                  confirm('Delete password?', v.name + ' at ' + domain(v.url), async () => {
+                    ui.vault = await api('credential', 'delete', v.id);
+                  })
+                }
+              >
+                <Trash2 size={16} />
+              </Btn>
+            </div>
+          ))}
+        </>
+      )}
+    </>
+  );
+}
+function Extensions() {
+  async function act(cmd: string, id?: string) {
+    try {
+      ui.extensions = await api('extension', cmd, current().id, id);
+      update(false);
+    } catch {
+      toast('This extension could not be loaded.');
+    }
+  }
+  const items = ui.extensions.filter((e) => e.space === current().id);
+  return ui.private ? (
+    <p>Extensions are disabled in private windows.</p>
+  ) : (
+    <>
+      <button className="primary" onClick={() => act('install')}>
+        Load unpacked extension
+      </button>
+      <p>
+        Only load trusted folders. Chromium extension support is partial. Extensions can read or change
+        sites covered by their permissions.
+      </p>
+      {!items.length && <small>No extensions in this Space.</small>}
+      {items.map((e) => (
+        <div className="stack line" key={e.id}>
+          <div className="row">
+            <span className="grow cut">{e.name}</span>
+            <button className="chip" onClick={() => act('toggle', e.id)}>
+              {e.enabled ? 'Disable' : 'Enable'}
+            </button>
+            <Btn label="Remove extension" onClick={() => act('remove', e.id)}>
+              <X size={17} />
+            </Btn>
+          </div>
+          <small>Permissions · {e.permissions.join(', ') || 'None declared'}</small>
+          {e.options && e.enabled && (
+            <button className="chip" onClick={() => act('options', e.id)}>
+              Settings
+            </button>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+function Insights() {
+  const s = current(),
+    days = Array.from({ length: 7 }, (_, i) => {
+      let d = new Date();
+      d.setDate(d.getDate() + i - 6);
+      return { d, data: s.usage[today(d)] };
+    });
+  let visits = days.map((v) => Object.values(v.data?.domains || {}).reduce((a, b) => a + b, 0)),
+    max = Math.max(1, ...visits),
+    data = days[6].data;
+  return (
+    <>
+      {ui.private ? (
+        <p>Private windows do not collect activity statistics.</p>
+      ) : (
+        <Checkbox label="Collect local activity statistics" name="analytics" />
+      )}
+      <h3>Today in {s.name}</h3>
+      <div className="row numbers">
+        {[visits[6], Math.floor((data?.seconds || 0) / 60), data?.tabs || 0, data?.downloads || 0].map(
+          (n, i) => (
+            <div key={i}>
+              {n}
+              <small>{['Visits', 'Minutes', 'New tabs', 'Downloads'][i]}</small>
+            </div>
+          ),
+        )}
+      </div>
+      <h3>Visits · Last seven days</h3>
+      <div className="row chart">
+        {days.map(({ d }, i) => (
+          <div key={i}>
+            <small>{visits[i]}</small>
+            <div style={{ height: 3 + (visits[i] / max) * 75 }} />
+            <small>{d.toLocaleDateString(state.locale, { weekday: 'short' })}</small>
+          </div>
+        ))}
+      </div>
+      <h3>Most visited today</h3>
+      {Object.entries(data?.domains || {})
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 10)
+        .map(([domain, n]) => (
+          <div key={domain} className="row line">
+            <span className="grow cut">{domain}</span>
+            {n}
+          </div>
+        ))}
+      <button
+        className="chip"
+        onClick={() => confirm('Clear statistics?', s.name, () => (s.usage = {}))}
+      >
+        Clear statistics
+      </button>
+    </>
+  );
+}
+function Tabs() {
+  return (
+    <>
+      <Filter />
+      {current()
+        .tabs.filter(match)
+        .map((t) => (
+          <div key={t.id} className="row line">
+            <button className="info grow" onClick={() => showTab(t)}>
+              <Icon l={t} />
+              <div className="grow cut">
+                {t.home ? 'New Tab' : t.name}
+                <small>
+                  {[t.pin ? 'Pinned' : '', t.group, domain(t.url)].filter(Boolean).join(' · ')}
+                </small>
+              </div>
+            </button>
+            <Btn label="Tab options" onClick={(e: any) => tabMenu(e, t)}>
+              <Ellipsis size={15} />
+            </Btn>
+            <Btn label="Close" onClick={() => close(t)}>
+              <X size={15} />
+            </Btn>
+          </div>
+        ))}
+    </>
+  );
+}
+function Menu() {
+  return (
+    <>
+      <button className="entry" onClick={() => add()}>
+        New tab<small>Ctrl + T</small>
+      </button>
+      <Private />
+      {active().url && !active().home && (
+        <>
+          <button
+            className="entry"
+            onClick={() => {
+              api('action', active().id, 'save');
+              panel('');
+            }}
+          >
+            Save page offline
+            <FileDown size={17} />
+          </button>
+          <button
+            className="entry"
+            onClick={() => {
+              api('action', active().id, 'print');
+              panel('');
+            }}
+          >
+            Print
+          </button>
+        </>
+      )}
+      {(['Tabs', 'Library', 'History', 'Downloads', 'Appearance', 'Settings'] as Section[]).map((t) => (
+        <Jump key={t} to={t} />
+      ))}
+    </>
+  );
+}
+function Brightness() {
+  return <Range name="brightness" label="Brightness" min={40} max={140} obj={current()} />;
+}
+export function Panels() {
+  if (!ui.panel) return null;
+  const Body = {
+    Spaces,
+    Appearance,
+    Weather,
+    Library,
+    History,
+    Downloads,
+    Vault,
+    Extensions,
+    Insights,
+    Tabs,
+    Menu,
+    Brightness,
+    Settings: Preferences,
+    Bookmark: Library,
+  }[ui.panel];
+  return (
+    <div
+      className="veil"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) panel('');
+      }}
+    >
+      <section className={'panel ' + ui.panel}>
+        <div className="row title">
+          <h2 className="grow">{ui.panel === 'Menu' ? 'Cirra' : ui.panel}</h2>
+          <Btn label="Close panel" onClick={() => panel('')}>
+            <X size={19} />
+          </Btn>
+        </div>
+        <div className="stack body">
+          <Body />
+        </div>
+      </section>
+    </div>
+  );
+}

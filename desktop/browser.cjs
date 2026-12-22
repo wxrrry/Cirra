@@ -1,0 +1,215 @@
+const { WebContentsView, Menu, clipboard, dialog, app } = require('electron');
+const path = require('node:path');
+function valid(u) {
+  try {
+    const url = new URL(u);
+    return /^https?:$/.test(url.protocol) && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+function keys(ctx, wc) {
+  wc.on('before-input-event', (e, k) => {
+    if (k.type !== 'keyDown') return;
+    let key = k.key.toLowerCase(),
+      cmd;
+    if (k.control && !k.alt && ['l', 't', 'w', 'r', 'h', 'd', 'j', 'tab'].includes(key))
+      cmd = key === 'tab' && k.shift ? 'prev' : key;
+    if (k.control && k.shift && key === 'n') cmd = 'n';
+    if (key === 'f5' || key === 'escape') cmd = key;
+    if (key === 'f11') {
+      e.preventDefault();
+      ctx.win.setFullScreen(!ctx.win.isFullScreen());
+      return;
+    }
+    if (k.alt && key === 'arrowleft') cmd = 'back';
+    if (k.alt && key === 'arrowright') cmd = 'forward';
+    if (cmd) {
+      if (cmd !== 'escape') e.preventDefault();
+      if (cmd === 'l') ctx.win.webContents.focus();
+      ctx.send('key', cmd);
+    }
+  });
+}
+function makeView(ctx, sid, id, url) {
+  const ses = ctx.session(sid);
+  const v = new WebContentsView({
+    webPreferences: {
+      session: ses,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      webviewTag: false,
+      allowRunningInsecureContent: false,
+      navigateOnDragDrop: false,
+      safeDialogs: true,
+      plugins: false,
+    },
+  });
+  let wc = v.webContents;
+  ctx.views.set(id, v);
+  const tell = (data) => {
+    if (!wc.isDestroyed()) ctx.send('page', { id, ...data });
+  };
+  const info = () => ({
+    back: wc.navigationHistory.canGoBack(),
+    forward: wc.navigationHistory.canGoForward(),
+  });
+  keys(ctx, wc);
+  wc.setWindowOpenHandler(({ url }) => {
+    if (valid(url)) ctx.send('open', { url });
+    return { action: 'deny' };
+  });
+  wc.on('will-navigate', (e, u) => {
+    if (!valid(u)) e.preventDefault();
+  });
+  wc.on('will-redirect', (e, u, _, main) => {
+    if (main && !valid(u)) e.preventDefault();
+  });
+  wc.on('will-attach-webview', (e) => e.preventDefault());
+  wc.on('did-start-loading', () => tell({ loading: true, error: '' }));
+  wc.on('did-stop-loading', () => tell({ loading: false, ...info() }));
+  wc.on('did-navigate', (_, url) => {
+    if (valid(url))
+      tell({ url, name: wc.getTitle() || new URL(url).hostname, visit: true, error: '', ...info() });
+  });
+  wc.on('did-navigate-in-page', (_, url, main) => {
+    if (main && valid(url)) tell({ url, name: wc.getTitle(), visit: true, ...info() });
+  });
+  wc.on('page-title-updated', (_, name) => tell({ name: name.slice(0, 320) }));
+  wc.on('page-favicon-updated', async (_, urls) => {
+    const page = wc.getURL();
+    try {
+      const src = urls.find((u) => valid(u) && new URL(u).origin === new URL(page).origin);
+      if (!src) return;
+      const res = await ses.fetch(src, {
+        credentials: 'omit',
+        redirect: 'error',
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok || !res.headers.get('content-type')?.startsWith('image/')) return;
+      const chunks = [];
+      let total = 0;
+      for await (const chunk of res.body) {
+        total += chunk.length;
+        if (total > 24576) return;
+        chunks.push(chunk);
+      }
+      if (!wc.isDestroyed() && page === wc.getURL())
+        tell({
+          icon:
+            'data:image/' +
+            res.headers.get('content-type').split(';')[0].split('/')[1] +
+            ';base64,' +
+            Buffer.concat(chunks).toString('base64'),
+        });
+    } catch {}
+  });
+  wc.on('did-fail-load', (_, code, desc, url, main) => {
+    if (main && code !== -3) tell({ loading: false, error: desc || 'Network error' });
+  });
+  wc.on('render-process-gone', () =>
+    tell({ error: 'This tab stopped responding. Reload it to continue.' }),
+  );
+  wc.on('context-menu', (_, p) => {
+    const items = [];
+    if (valid(p.linkURL))
+      items.push(
+        { label: 'Open link in new tab', click: () => ctx.send('open', { url: p.linkURL }) },
+        { label: 'Copy link', click: () => clipboard.writeText(p.linkURL) },
+        { label: 'Save link as…', click: () => wc.downloadURL(p.linkURL) },
+      );
+    if (p.mediaType === 'image')
+      items.push({ label: 'Copy image', click: () => wc.copyImageAt(p.x, p.y) });
+    if (p.isEditable) items.push({ label: 'Cut', click: () => wc.cut() });
+    if (p.selectionText) items.push({ label: 'Copy', click: () => wc.copy() });
+    if (p.isEditable) items.push({ label: 'Paste', click: () => wc.paste() });
+    if (items.length) items.push({ type: 'separator' });
+    items.push(
+      {
+        label: 'Back',
+        enabled: wc.navigationHistory.canGoBack(),
+        click: () => wc.navigationHistory.goBack(),
+      },
+      { label: 'Reload', click: () => wc.reload() },
+    );
+    Menu.buildFromTemplate(items).popup({ window: ctx.win });
+  });
+  wc.loadURL(url).catch(() => {});
+  return v;
+}
+function resize(ctx) {
+  if (!ctx.visible) return;
+  const [w, h] = ctx.win.getContentSize();
+  ctx.visible.setBounds({
+    x: ctx.rail,
+    y: 104,
+    width: Math.max(w - ctx.rail, 1),
+    height: Math.max(h - 104, 1),
+  });
+}
+function show(ctx, sid, id, url, visible, rail) {
+  const space = ctx.state.spaces.find((s) => s.id === sid);
+  if (!space?.tabs.some((t) => t.id === id)) return;
+  const next = valid(url) ? ctx.views.get(id) || makeView(ctx, sid, id, url) : null;
+  const view = visible ? next : null;
+  if (view !== ctx.visible) {
+    if (ctx.visible) {
+      const old = ctx.visible;
+      if (next === old && !visible) {
+        old.webContents
+          .capturePage()
+          .then((image) => {
+            if (!ctx.visible && !old.webContents.isDestroyed() && !image.isEmpty())
+              ctx.send('preview', {
+                id,
+                src: 'data:image/jpeg;base64,' + image.toJPEG(78).toString('base64'),
+              });
+          })
+          .catch(() => {});
+      }
+      ctx.win.contentView.removeChildView(old);
+    }
+    ctx.visible = view;
+    if (view) {
+      ctx.win.contentView.addChildView(view);
+      view.webContents.focus();
+    }
+  }
+  ctx.rail = rail === 56 ? 56 : 72;
+  resize(ctx);
+}
+function drop(ctx, id) {
+  const view = ctx.views.get(id);
+  if (!view) return;
+  if (view === ctx.visible) {
+    ctx.win.contentView.removeChildView(view);
+    ctx.visible = null;
+  }
+  ctx.views.delete(id);
+  if (!view.webContents.isDestroyed()) view.webContents.close({ waitForBeforeUnload: false });
+}
+async function action(ctx, id, cmd) {
+  const wc = ctx.views.get(id)?.webContents;
+  if (!wc) return;
+  if (cmd === 'back' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
+  if (cmd === 'forward' && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
+  if (cmd === 'reload') wc.reload();
+  if (cmd === 'stop') wc.stop();
+  if (cmd === 'print') wc.print({});
+  if (cmd === 'save') {
+    const { filePath } = await dialog.showSaveDialog(ctx.win, {
+      defaultPath: path.join(app.getPath('downloads'), 'Page.mhtml'),
+      filters: [{ name: 'Web archive', extensions: ['mhtml'] }],
+    });
+    if (filePath)
+      try {
+        await wc.savePage(filePath, 'MHTML');
+        ctx.send('toast', 'Page saved');
+      } catch {
+        ctx.send('toast', 'Could not save this page.');
+      }
+  }
+}
+module.exports = { show, resize, keys, valid, action, drop };
