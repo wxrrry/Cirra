@@ -1,5 +1,14 @@
 # Changes / Изменения
 
+## 1.3.0
+
+- Full Russian and English UI localization (`src/i18n.ts`) automatically following the OS language (`ru-RU` switches the entire interface, sidebar, toolbar, Home, Settings, Extensions, Import, Weather, and prompts to Russian).
+- GitHub update checker with a floating **New version available** banner (Download / Later / Skip) and a manual **Check for updates** button in Settings.
+- Full browser migration: Chromium **browsing history** import (`History` SQLite database via safe temp copy), **passwords CSV import** into the encrypted Vault (Chrome/Edge/Brave/Yandex/Firefox exports), bookmarks, extensions, and settings — plus a non-blocking first-run onboarding prompt to import data.
+- Branded installers with built-in update mode: custom Cirra artwork for Inno Setup `Cirra-Setup-x64.exe` (streamlined wizard, auto-detects existing install, closes running instances, preserves all profile data) and a branded `Cirra-macOS-arm64.dmg` with drag-to-Applications layout.
+
+Полная русская и английская локализация интерфейса (`src/i18n.ts`), автоматически следующая языку ОС (на русской Windows/macOS весь интерфейс переключается на русский). Проверка обновлений на GitHub с плашкой «Доступна новая версия» (Скачать / Позже / Пропустить) и кнопкой ручной проверки в настройках. Расширенный перенос данных: импорт **истории посещений** из Chromium (`History` SQLite через безопасную копию), **импорт паролей из CSV** в зашифрованное хранилище (экспорт Chrome/Edge/Brave/Яндекс/Firefox), закладки, расширения и настройки — плюс ненавязчивая плашка при первом запуске. Брендированные установщики с режимом обновления: графика Cirra для `Cirra-Setup-x64.exe` (автоопределение установленной версии, корректное закрытие процессов, сохранение всего профиля) и оформленный `Cirra-macOS-arm64.dmg`.
+
 ## 1.2.0
 
 - Clean standard Chrome `User-Agent` (strips `Cirra/` and `Electron/` tokens) and weighted OS `Accept-Language` header to prevent first-search CAPTCHAs, plus a search engine picker directly on the Home search bar (including Yandex).

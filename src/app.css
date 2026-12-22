@@ -1287,9 +1287,32 @@ h3 {
   font-weight: 560;
 }
 .default-prompt .primary,
-.default-prompt .chip {
+.default-prompt .chip,
+.update-banner .primary,
+.update-banner .chip {
   padding: 7px 12px;
   font-size: 12px;
+}
+
+/* Update available floating banner */
+.update-banner {
+  position: fixed;
+  right: 30px;
+  top: 116px;
+  z-index: 4;
+  width: min(350px, calc(100vw - var(--rail) - 48px));
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 20px;
+  padding: 16px 18px;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(28px);
+  animation: appear 0.2s ease-out;
+}
+.update-banner strong {
+  font-size: 14px;
+  font-weight: 560;
+  color: var(--accent);
 }
 
 /* Network route indicator & clean mode badge */

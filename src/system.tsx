@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, ui, state, current, id, toast, web, update } from './store';
-import { FolderOpen, ArrowUpRight } from 'lucide-react';
+import { FolderOpen, ArrowUpRight, KeyRound } from 'lucide-react';
+import { t as tr } from './i18n';
 const message = (err: unknown) => String(err).split('Error: ').pop() || 'Operation failed';
 export function Windows() {
   const isDefault = !!ui.system?.isDefaultBrowser;
@@ -18,20 +19,14 @@ export function Windows() {
           const ok = await api('system', 'defaults');
           if (ui.system) ui.system.isDefaultBrowser = !!ok;
           ui.defaultBannerHidden = true;
-          toast(
-            ok
-              ? 'Cirra is your default browser'
-              : 'Confirm Cirra in ' + platformName + ' settings',
-          );
+          toast(ok ? tr('prompt.defaultDone') : tr('prompt.defaultConfirm'));
           update(false);
         } catch (e) {
           toast(message(e));
         }
       }}
     >
-      {isDefault
-        ? 'Cirra is your default browser'
-        : 'Set as default browser in ' + platformName}
+      {isDefault ? tr('set.isDefault') : tr('set.makeDefault', { os: platformName })}
       <ArrowUpRight size={17} />
     </button>
   );
@@ -41,7 +36,12 @@ export function Transfer() {
     [info, set] = useState<any>(),
     [busy, wait] = useState(false),
     [summary, status] = useState(''),
-    [opts, choose] = useState({ bookmarks: true, settings: false, extensions: [] as string[] });
+    [opts, choose] = useState({
+      bookmarks: true,
+      history: true,
+      settings: false,
+      extensions: [] as string[],
+    });
   useEffect(() => {
     api('system', 'discover')
       .then(list)
@@ -54,10 +54,36 @@ export function Transfer() {
       let v = await api('system', 'inspect', i);
       if (v) {
         set(v);
-        choose({ bookmarks: !!v.count, settings: false, extensions: [] });
+        choose({
+          bookmarks: !!v.count,
+          history: !!v.historyCount,
+          settings: false,
+          extensions: [],
+        });
       }
     } catch (e) {
       status(message(e));
+    } finally {
+      wait(false);
+    }
+  }
+  async function importCsv() {
+    wait(true);
+    status('');
+    try {
+      const res = await api('credential', 'importCsv');
+      if (!res) return;
+      ui.vault = res.vault;
+      state.hasImported = true;
+      state.importPromptDismissed = true;
+      status(
+        res.imported || res.skipped
+          ? tr('imp.csvDone', { n: res.imported, skip: res.skipped })
+          : tr('imp.csvEmpty'),
+      );
+      update();
+    } catch (e) {
+      status(tr('imp.csvErr') + ' ' + message(e));
     } finally {
       wait(false);
     }
@@ -77,18 +103,33 @@ export function Transfer() {
           n++;
         }
       }
+      const histUrls = new Set(s.history.map((h) => h.url));
+      let hn = 0;
+      for (const item of result.history || []) {
+        const url = web(item.url);
+        if (url && !histUrls.has(url)) {
+          s.history.push({ id: id(), name: item.name, url, time: item.time });
+          histUrls.add(url);
+          hn++;
+        }
+      }
+      if (hn) {
+        s.history.sort((a, b) => (b.time || 0) - (a.time || 0));
+        s.history.length = Math.min(3000, s.history.length);
+      }
       const settings = result.settings;
       if (settings.homepage && !web(settings.homepage)) delete settings.homepage;
       Object.assign(state, settings);
+      state.hasImported = true;
+      state.importPromptDismissed = true;
       ui.extensions = result.extensions;
       status(
-        n +
-          ' bookmarks added · ' +
-          Object.keys(settings).length +
-          ' preferences applied · ' +
-          result.loaded.length +
-          ' extensions loaded.' +
-          (result.failed.length ? ' Skipped or unsupported: ' + result.failed.join(', ') : ''),
+        tr('imp.summary', {
+          b: n,
+          h: hn,
+          s: Object.keys(settings).length,
+          e: result.loaded.length,
+        }) + (result.failed.length ? tr('imp.skipped', { list: result.failed.join(', ') }) : ''),
       );
       set(undefined);
       update();
@@ -100,11 +141,18 @@ export function Transfer() {
   }
   return (
     <>
-      <p>
-        Import into {current().name}. Preferences apply to all Spaces. Passwords, cookies, site sessions
-        and extension data stay in the original browser.
-      </p>
+      <p>{tr('imp.intro', { space: current().name })}</p>
       {summary && <p className="report">{summary}</p>}
+      <div className="ext-card" style={{ gap: 8 }}>
+        <div className="row" style={{ gap: 8 }}>
+          <KeyRound size={17} />
+          <strong>{tr('imp.csvTitle')}</strong>
+        </div>
+        <small>{tr('imp.csvDesc')}</small>
+        <button className="chip" disabled={busy} onClick={importCsv}>
+          {tr('imp.csvBtn')}
+        </button>
+      </div>
       {!info ? (
         <>
           {sources.map((s, i) => (
@@ -115,20 +163,17 @@ export function Transfer() {
           ))}
           <button className="primary" disabled={busy} onClick={() => inspect()}>
             <FolderOpen size={16} />
-            Choose profile folder
+            {tr('imp.chooseFolder')}
           </button>
-          <small>
-            Select a Chromium browser’s Default or Profile folder. For Firefox or Safari bookmarks,
-            import an HTML export in Library.
-          </small>
+          <small>{tr('imp.folderHint')}</small>
         </>
       ) : (
         <>
           <button className="chip" disabled={busy} onClick={() => set(null)}>
-            Choose another profile
+            {tr('imp.chooseOther')}
           </button>
           <label className="entry">
-            Bookmarks and folders ({info.count})
+            {tr('imp.bookmarks', { n: info.count })}
             <input
               type="checkbox"
               disabled={!info.count}
@@ -136,10 +181,19 @@ export function Transfer() {
               onChange={() => choose({ ...opts, bookmarks: !opts.bookmarks })}
             />
           </label>
+          <label className="entry">
+            {tr('imp.history', { n: info.historyCount || 0 })}
+            <input
+              type="checkbox"
+              disabled={!info.historyCount}
+              checked={opts.history}
+              onChange={() => choose({ ...opts, history: !opts.history })}
+            />
+          </label>
           {!!Object.keys(info.settings).length && (
             <>
               <label className="entry">
-                Replace these preferences
+                {tr('imp.replaceSettings')}
                 <input
                   type="checkbox"
                   checked={opts.settings}
@@ -164,11 +218,8 @@ export function Transfer() {
               ))}
             </>
           )}
-          <h3>Extensions · {info.extensions.length}</h3>
-          <p>
-            Select trusted extensions. One confirmation covers the entire selected set. These are
-            local copies without automatic updates. Some Chrome APIs are unavailable.
-          </p>
+          <h3>{tr('imp.extHeader', { n: info.extensions.length })}</h3>
+          <p>{tr('imp.extHint')}</p>
           {info.extensions.map((e: any) => (
             <label className="entry" key={e.id}>
               <div className="grow cut">
@@ -193,10 +244,12 @@ export function Transfer() {
           ))}
           <button
             className="primary"
-            disabled={busy || !(opts.bookmarks || opts.settings || opts.extensions.length)}
+            disabled={
+              busy || !(opts.bookmarks || opts.history || opts.settings || opts.extensions.length)
+            }
             onClick={run}
           >
-            {busy ? 'Importing…' : 'Import selected'}
+            {busy ? tr('imp.running') : tr('imp.run')}
           </button>
         </>
       )}

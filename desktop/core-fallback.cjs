@@ -431,4 +431,4 @@ function call(root, op, d) {
   }
 }
 
-module.exports = { call };
+module.exports = { call, discover };

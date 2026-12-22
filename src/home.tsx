@@ -31,6 +31,7 @@ import {
 } from './store';
 import { Btn, Icon } from './shell';
 import { Dial, Constellation } from './ascii';
+import { t as tr } from './i18n';
 export function Sky() {
   const s = current(),
     custom = theme(s),
@@ -73,26 +74,26 @@ function Weather() {
     value = data?.temperature_2m;
   const info =
     code === 0
-      ? 'Clear'
+      ? tr('w.clear')
       : code === 1
-        ? 'Mostly clear'
+        ? tr('w.mostlyClear')
         : code === 2
-          ? 'Partly cloudy'
+          ? tr('w.partlyCloudy')
           : code === 3
-            ? 'Overcast'
+            ? tr('w.overcast')
             : code <= 48
-              ? 'Fog'
+              ? tr('w.fog')
               : code <= 57
-                ? 'Drizzle'
+                ? tr('w.drizzle')
                 : code <= 67
-                  ? 'Rain'
+                  ? tr('w.rain')
                   : code <= 77
-                    ? 'Snow'
+                    ? tr('w.snow')
                     : code <= 82
-                      ? 'Showers'
+                      ? tr('w.showers')
                       : code <= 86
-                        ? 'Snow showers'
-                        : 'Thunderstorms';
+                        ? tr('w.snowShowers')
+                        : tr('w.thunder');
   const I =
     !c || !data
       ? CloudSun
@@ -102,13 +103,13 @@ function Weather() {
           ? CloudSun
           : code <= 48
             ? Cloud
-            : info.includes('Snow')
+            : code <= 77 || (code >= 85 && code <= 86)
               ? CloudSnow
               : CloudRain;
   return (
     <button
       className="widget glass weather"
-      title="Weather by Open-Meteo"
+      title={tr('w.by')}
       onClick={() => panel('Weather')}
     >
       <span className="row">
@@ -123,12 +124,12 @@ function Weather() {
               '°' +
               (state.fahrenheit ? 'F' : 'C')
             : data === null
-              ? 'Unavailable'
-              : 'Updating…'
-          : 'Weather'}
+              ? tr('home.unavailable')
+              : tr('home.updating')
+          : tr('home.weather')}
       </span>
       {c && data ? info : null}
-      <small className="cut">{c ? c.name : 'Choose a city'}</small>
+      <small className="cut">{c ? c.name : tr('home.chooseCity')}</small>
       <MapPin size={16} />
     </button>
   );
@@ -157,13 +158,13 @@ export function Home() {
           <input
             autoComplete="off"
             name="search"
-            aria-label="Search the web"
-            placeholder="Search the web..."
+            aria-label={tr('home.search')}
+            placeholder={tr('home.searchPlaceholder')}
           />
           <select
             className="engine-pick"
-            aria-label="Search engine"
-            title="Search engine"
+            aria-label={tr('home.engine')}
+            title={tr('home.engine')}
             value={state.engine}
             onChange={(e) => {
               state.engine = e.target.value;
@@ -177,7 +178,7 @@ export function Home() {
             ))}
             {state.engine === 'Custom' && <option value="Custom">Custom</option>}
           </select>
-          <button className="icon" aria-label="Search">
+          <button className="icon" aria-label={tr('home.searchBtn')}>
             <span className="ascii-arrow" aria-hidden="true">
               ↵
             </span>
@@ -196,7 +197,7 @@ export function Home() {
                       update(false);
                     }}
                   >
-                    {g || 'Main'}
+                    {g || tr('home.main')}
                   </button>
                 ))}
               </div>
@@ -209,12 +210,12 @@ export function Home() {
                     className="tile"
                     aria-label={l.name}
                     key={l.id}
-                    title={l.url + ' · Right-click to edit'}
+                    title={l.url}
                     {...drag(s.links, l)}
                     onContextMenu={(e) =>
                       menu(e, [
-                        ['Edit shortcut', () => modal('Shortcut', l)],
-                        ['Remove', () => s.links.splice(s.links.indexOf(l), 1)],
+                        [tr('home.editShortcut'), () => modal('Shortcut', l)],
+                        [tr('home.remove'), () => s.links.splice(s.links.indexOf(l), 1)],
                       ])
                     }
                     onClick={() => go(l.url)}
@@ -223,9 +224,9 @@ export function Home() {
                     <span className="cut">{l.name}</span>
                   </button>
                 ))}
-              <button aria-label="Add" className="tile" onClick={() => modal('Shortcut', { group })}>
+              <button aria-label={tr('home.add')} className="tile" onClick={() => modal('Shortcut', { group })}>
                 <Plus size={27} />
-                Add
+                {tr('home.add')}
               </button>
             </div>
           </>
@@ -241,23 +242,23 @@ export function Home() {
             }}
           />
           <div>
-            Atmospheric Mode
+            {tr('home.atmospheric')}
             <small>
               <i className="dot" />
-              {allThemes()[s.theme]} v1.2
+              {allThemes()[s.theme]} v1.3
             </small>
           </div>
         </button>
       )}
       <div className="row glass widget quick">
-        <Btn label="Background" onClick={() => panel('Appearance')}>
+        <Btn label={tr('home.bg')} onClick={() => panel('Appearance')}>
           <Image size={21} />
         </Btn>
-        <Btn label="Brightness" onClick={() => panel('Brightness')}>
+        <Btn label={tr('home.brightness')} onClick={() => panel('Brightness')}>
           <Sun size={21} />
         </Btn>
         <Btn
-          label="Dark appearance"
+          label={tr('home.dark')}
           onClick={() => {
             s.dark = !s.dark;
             update();

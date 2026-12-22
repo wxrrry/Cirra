@@ -99,6 +99,9 @@ export const state = {
   locale: 'en-US',
   followSystem: true,
   defaultPromptDismissed: false,
+  hasImported: false,
+  importPromptDismissed: false,
+  skippedUpdateTag: '',
   disableQuic: true,
   weather: true,
   city: null as null | { name: string; lat: number; lon: number },
@@ -156,6 +159,17 @@ export const ui = {
   splash: false,
   focusAddress: 0,
   defaultBannerHidden: false,
+  importBannerHidden: false,
+  updateBannerHidden: false,
+  updateInfo: null as null | {
+    available: boolean;
+    currentVersion: string;
+    latestVersion: string;
+    tag: string;
+    name: string;
+    releaseUrl: string;
+    downloadUrl: string;
+  },
   system: null as null | {
     locale: string;
     languages: string[];

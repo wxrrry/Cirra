@@ -18,13 +18,21 @@ function cleanUserAgent(raw) {
 
 function getSystemLocaleInfo() {
   let rawLanguages = [];
-  try {
-    rawLanguages = app.getPreferredSystemLanguages() || [];
-  } catch {}
+  if (!app.isPackaged && process.env.CIRRA_TEST_LOCALE) {
+    rawLanguages = [process.env.CIRRA_TEST_LOCALE];
+  } else {
+    try {
+      rawLanguages = app.getPreferredSystemLanguages() || [];
+    } catch {}
+  }
   let fallbackLocale = 'en-US';
-  try {
-    fallbackLocale = app.getLocale() || 'en-US';
-  } catch {}
+  if (!app.isPackaged && process.env.CIRRA_TEST_LOCALE) {
+    fallbackLocale = process.env.CIRRA_TEST_LOCALE;
+  } else {
+    try {
+      fallbackLocale = app.getLocale() || 'en-US';
+    } catch {}
+  }
   const normalize = (tag) => {
     try {
       return Intl.getCanonicalLocales(String(tag || '').replace(/_/g, '-'))[0] || '';
@@ -363,7 +371,148 @@ function listVault(ctx) {
   return ctx.vault;
 }
 
+function compareSemver(a, b) {
+  const parse = (s) =>
+    String(s || '')
+      .replace(/^v/i, '')
+      .split(/[.+-]/)
+      .slice(0, 3)
+      .map((x) => Number.parseInt(x, 10) || 0);
+  const pa = parse(a);
+  const pb = parse(b);
+  for (let i = 0; i < 3; i++) {
+    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+  }
+  return 0;
+}
+
+async function checkUpdate() {
+  const currentVersion = app.getVersion();
+  const res = await net.fetch('https://api.github.com/repos/wxrrry/Cirra/releases/latest', {
+    credentials: 'omit',
+    signal: AbortSignal.timeout(8000),
+    headers: {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'Cirra/' + currentVersion,
+    },
+  });
+  if (!res.ok) throw Error('Update service unavailable');
+  const data = await res.json();
+  const tag = String(data.tag_name || '').trim();
+  const latestVersion = tag.replace(/^v/i, '');
+  const releaseUrl = String(data.html_url || 'https://github.com/wxrrry/Cirra/releases/latest');
+  const assets = Array.isArray(data.assets) ? data.assets : [];
+  const findAsset = (...names) => {
+    for (const n of names) {
+      const hit = assets.find((a) => a?.name === n && typeof a.browser_download_url === 'string');
+      if (hit) return hit.browser_download_url;
+    }
+    return '';
+  };
+  const downloadUrl =
+    process.platform === 'win32'
+      ? findAsset('Cirra-Setup-x64.exe', 'Cirra-Windows-x64.zip') || releaseUrl
+      : process.platform === 'darwin'
+        ? findAsset('Cirra-macOS-arm64.dmg', 'Cirra-macOS-arm64.zip') || releaseUrl
+        : releaseUrl;
+  return {
+    available: !!latestVersion && compareSemver(latestVersion, currentVersion) > 0,
+    currentVersion,
+    latestVersion,
+    tag,
+    name: String(data.name || tag),
+    releaseUrl,
+    downloadUrl,
+  };
+}
+
+function parseCsvRows(text) {
+  const src = String(text || '').replace(/^\uFEFF/, '');
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field);
+      field = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && src[i + 1] === '\n') i++;
+      row.push(field);
+      if (row.some((c) => c.length > 0)) rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    if (row.some((c) => c.length > 0)) rows.push(row);
+  }
+  return rows;
+}
+
+async function importPasswordsCsv(ctx) {
+  if (ctx.private || !(await safeStorage.isAsyncEncryptionAvailable())) throw Error('Unavailable');
+  const { filePaths } = await dialog.showOpenDialog(ctx.win, {
+    filters: [{ name: 'Passwords CSV', extensions: ['csv'] }],
+    properties: ['openFile'],
+  });
+  if (!filePaths.length) return null;
+  if (fs.statSync(filePaths[0]).size > 8 * 1024 * 1024) throw Error('File too large');
+  const rows = parseCsvRows(fs.readFileSync(filePaths[0], 'utf8'));
+  if (rows.length < 2) return { imported: 0, skipped: 0, vault: ctx.vault };
+  const headers = rows[0].map((h) => h.trim().toLowerCase());
+  const col = (...names) => headers.findIndex((h) => names.includes(h));
+  const iUrl = col('url', 'origin', 'website', 'uri', 'signon_realm');
+  const iUser = col('username', 'login', 'user', 'email');
+  const iPass = col('password', 'pass');
+  if (iUrl < 0 || iPass < 0) throw Error('Invalid passwords CSV header');
+  const seen = new Set(ctx.vault.map((v) => `${v.url}|${v.name}`));
+  let imported = 0;
+  let skipped = 0;
+  for (const r of rows.slice(1)) {
+    const rawUrl = (r[iUrl] || '').trim();
+    const password = r[iPass] || '';
+    const username = iUser >= 0 ? (r[iUser] || '').trim() : '';
+    if (!valid(rawUrl) || !password) {
+      skipped++;
+      continue;
+    }
+    const origin = new URL(rawUrl).origin;
+    const key = `${origin}|${username}`;
+    if (seen.has(key)) {
+      skipped++;
+      continue;
+    }
+    const secret = (await safeStorage.encryptStringAsync(password)).toString('base64');
+    ctx.vault = await call('vault', {
+      action: 'put',
+      item: { id: randomUUID(), url: origin, name: username, secret },
+    });
+    seen.add(key);
+    imported++;
+  }
+  return { imported, skipped, vault: ctx.vault };
+}
+
 async function credential(ctx, cmd, arg) {
+  if (cmd === 'importCsv') return importPasswordsCsv(ctx);
   if (ctx.private || !(await safeStorage.isAsyncEncryptionAvailable())) throw Error('Unavailable');
   if (cmd === 'copy') {
     const ciphertext = await call('vault', { action: 'copy', id: arg });
@@ -593,5 +742,6 @@ module.exports = {
   extension,
   weather,
   locate,
+  checkUpdate,
   bookmarks,
 };

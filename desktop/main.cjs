@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, session, powerMonitor } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, session, powerMonitor, shell } = require('electron');
 const { randomUUID } = require('node:crypto'),
   fs = require('node:fs'),
   path = require('node:path'),
@@ -261,6 +261,18 @@ ipcMain.handle('cirra', async (event, method, ...args) => {
       return services.weather(method, a, b);
     case 'locate':
       return services.weather('locate');
+    case 'checkUpdate':
+      return services.checkUpdate();
+    case 'openExternal':
+      if (
+        typeof a === 'string' &&
+        (a.startsWith('https://github.com/wxrrry/Cirra/') ||
+          a.startsWith('https://objects.githubusercontent.com/'))
+      ) {
+        await shell.openExternal(a);
+        return true;
+      }
+      return false;
     case 'export':
     case 'import':
       return services.bookmarks(ctx, method, a);

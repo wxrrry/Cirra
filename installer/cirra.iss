@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.2.0"
+  #define AppVersion "1.3.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\release\Cirra"
@@ -24,13 +24,30 @@ OutputDir={#OutputDir}
 OutputBaseFilename=Cirra-Setup-x64
 SetupIconFile=..\assets\icon.ico
 UninstallDisplayIcon={app}\Cirra.exe
+WizardImageFile=wizard-side.bmp
+WizardSmallImageFile=wizard-small.bmp
+WizardImageStretch=yes
+WizardStyle=modern
+DisableDirPage=auto
+DisableProgramGroupPage=yes
+DisableReadyPage=yes
+UsePreviousAppDir=yes
+UsePreviousTasks=yes
+CloseApplications=yes
+CloseApplicationsFilter=*.exe
+RestartApplications=no
 Compression=lzma2/max
 SolidCompression=yes
-WizardStyle=modern
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+
+[CustomMessages]
+english.UpdateWelcome=Cirra is already installed. Continue to update to version {#AppVersion}. Your profile, tabs, bookmarks, and passwords will be preserved.
+russian.UpdateWelcome=Cirra уже установлена. Нажмите «Далее», чтобы обновиться до версии {#AppVersion}. Профиль, вкладки, закладки и пароли полностью сохранятся.
+english.UpdateTitle=Update Cirra
+russian.UpdateTitle=Обновление Cirra
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -44,3 +61,31 @@ Name: "{autodesktop}\Cirra"; Filename: "{app}\Cirra.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\Cirra.exe"; Description: "{cm:LaunchProgram,Cirra}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+function IsExistingInstall(): Boolean;
+var
+  KeyPath: String;
+begin
+  KeyPath := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{B4A8C7D1-9E2F-4C6B-8A1D-3E5F7A9C1B2D}_is1';
+  Result := RegKeyExists(HKCU, KeyPath) or RegKeyExists(HKLM, KeyPath);
+end;
+
+procedure InitializeWizard();
+begin
+  if IsExistingInstall() then
+  begin
+    WizardForm.Caption := ExpandConstant('{cm:UpdateTitle} {#AppVersion}');
+    WizardForm.WelcomeLabel1.Caption := ExpandConstant('{cm:UpdateTitle} → {#AppVersion}');
+    WizardForm.WelcomeLabel2.Caption := ExpandConstant('{cm:UpdateWelcome}');
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  Exec('taskkill.exe', '/F /IM Cirra.exe /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('taskkill.exe', '/F /IM cirra-core.exe /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := '';
+end;

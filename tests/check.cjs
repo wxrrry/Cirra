@@ -51,7 +51,7 @@ const view = (script) =>
 async function launch() {
   app = await electron.launch({
     args: ['.'],
-    env: { ...process.env, CIRRA_TEST_PROFILE: profile, CIRRA_WINDOWED: 'yes' },
+    env: { ...process.env, CIRRA_TEST_PROFILE: profile, CIRRA_WINDOWED: 'yes', CIRRA_TEST_LOCALE: 'en-US' },
     timeout: 45000,
   });
   app.process().stderr.on('data', (d) => {

@@ -52,6 +52,7 @@ import {
   type Link,
   type Tab,
 } from './store';
+import { t as tr } from './i18n';
 export function Logo({ size = 25 }) {
   return <img alt="" src="assets/mark.svg" draggable={false} width={size} height={size} />;
 }
@@ -96,14 +97,14 @@ export function Rail() {
   const t = active();
   return (
     <aside>
-      <button aria-label="Cirra · New tab" className="logo" onClick={() => add()}>
+      <button aria-label={tr('rail.newTab')} className="logo" onClick={() => add()}>
         <Logo size={32} />
       </button>
       {Object.entries(buttons).map(([label, I], i) => (
         <React.Fragment key={label}>
           {i === 6 && <div className="grow" />}
           <button
-            aria-label={label}
+            aria-label={tr('sec.' + label)}
             className={
               ui.panel === label || (!ui.panel && label === 'Home' && (!t.url || t.home)) ? 'on' : ''
             }
@@ -116,7 +117,7 @@ export function Rail() {
           </button>
         </React.Fragment>
       ))}
-      <button style={{ marginTop: 12 }} aria-label="Settings" onClick={() => panel('Settings')}>
+      <button style={{ marginTop: 12 }} aria-label={tr('sec.Settings')} onClick={() => panel('Settings')}>
         <span className="orb" />
       </button>
     </aside>
@@ -177,8 +178,8 @@ function Address() {
           <TriangleAlert color="#ffc785" size={16} />
         ))}
       <input
-        aria-label="Address"
-        placeholder="Search or enter address..."
+        aria-label={tr('nav.address')}
+        placeholder={tr('nav.addressPlaceholder')}
         ref={ref}
         id="address"
         spellCheck={false}
@@ -209,13 +210,13 @@ function Address() {
         <button
           type="button"
           className="clean-badge"
-          title="Extensions disabled for this tab · Click to restore"
+          title={tr('nav.noExtTitle')}
           onClick={() => openClean(t)}
         >
-          No extensions
+          {tr('nav.noExt')}
         </button>
       )}
-      <Btn label="Bookmark page" onClick={mark} disabled={!url}>
+      <Btn label={tr('nav.bookmark')} onClick={mark} disabled={!url}>
         <Star
           size={21}
           fill={url && current().library.some((l) => l.url === url) ? 'currentColor' : 'none'}
@@ -246,24 +247,24 @@ function Address() {
 export function tabMenu(e: React.MouseEvent, t: Tab) {
   menu(e, [
     [
-      t.pin ? 'Unpin tab' : 'Pin tab',
+      t.pin ? tr('tab.unpin') : tr('tab.pin'),
       () => {
         t.pin = !t.pin;
         sortTabs();
       },
     ],
-    ['Duplicate', () => add(t.home ? '' : t.url)],
+    [tr('tab.duplicate'), () => add(t.home ? '' : t.url)],
     ...(t.url
       ? [
           [
-            t.clean ? 'Reload with extensions' : 'Open without extensions',
+            t.clean ? tr('tab.openWithExt') : tr('tab.openClean'),
             () => openClean(t),
           ],
         ]
       : []),
-    ['Group tab…', () => modal('Tab group', t)],
-    ...(t.group ? [['Ungroup', () => (t.group = '')]] : []),
-    ['Close tab', () => close(t)],
+    [tr('tab.group'), () => modal('Tab group', t)],
+    ...(t.group ? [[tr('tab.ungroup'), () => (t.group = '')]] : []),
+    [tr('tab.close'), () => close(t)],
   ]);
 }
 export function Toolbar() {
@@ -288,7 +289,7 @@ export function Toolbar() {
                 (a.pin ? 'pin ' : '') +
                 (a.url && !a.home && !ui.runtime[a.id] && a !== t ? 'sleeping' : '')
               }
-              title={[a.group, a.home ? 'New Tab' : a.name].filter(Boolean).join(' · ')}
+              title={[a.group, a.home ? tr('tab.new') : a.name].filter(Boolean).join(' · ')}
               onContextMenu={(e) => tabMenu(e, a)}
               onClick={() => showTab(a)}
               onAuxClick={(e) => {
@@ -309,9 +310,9 @@ export function Toolbar() {
               <Icon l={a.home ? { ...a, url: '' } : a} size={19} />
               {!a.pin && (
                 <>
-                  <span className="grow cut">{a.home ? 'New Tab' : a.name}</span>
+                  <span className="grow cut">{a.home ? tr('tab.new') : a.name}</span>
                   <Btn
-                    label="Close tab"
+                    label={tr('tab.close')}
                     onClick={(e: any) => {
                       e.stopPropagation();
                       close(a);
@@ -324,13 +325,13 @@ export function Toolbar() {
             </div>
           ))}
         </div>
-        <Btn label="New tab" onClick={() => add()}>
+        <Btn label={tr('nav.newTab')} onClick={() => add()}>
           <Plus size={21} />
         </Btn>
         {ui.private && (
           <span className="row">
             <Shield size={16} />
-            Private
+            {tr('nav.private')}
           </span>
         )}
         {s.tabs.length <= 3 && !ui.private && (
@@ -340,7 +341,7 @@ export function Toolbar() {
           {[Minus, ui.max ? Copy : Square, X].map((I, i) => (
             <button
               key={i}
-              aria-label={['Minimize', 'Maximize', 'Close window'][i]}
+              aria-label={[tr('win.min'), tr('win.max'), tr('win.close')][i]}
               onClick={() => api('window', i)}
             >
               <I size={i === 2 ? 18 : 14} />
@@ -349,25 +350,25 @@ export function Toolbar() {
         </div>
       </div>
       <div className="nav">
-        <Btn label="Back" disabled={!t.url || !!(t.home && r?.atStart)} onClick={() => nav('back')}>
+        <Btn label={tr('nav.back')} disabled={!t.url || !!(t.home && r?.atStart)} onClick={() => nav('back')}>
           <ArrowLeft size={23} />
         </Btn>
         <Btn
-          label="Forward"
+          label={tr('nav.forward')}
           disabled={!t.url || !(t.home ? r?.atStart : r?.forward)}
           onClick={() => nav('forward')}
         >
           <ArrowRight size={23} />
         </Btn>
         <Btn
-          label={r?.loading ? 'Stop' : 'Reload'}
+          label={r?.loading ? tr('nav.stop') : tr('nav.reload')}
           onClick={() =>
             site ? nav(r?.loading ? 'stop' : 'reload') : window.dispatchEvent(new Event('refresh'))
           }
         >
           {site && r?.loading ? <X size={22} /> : <RotateCw size={21} />}
         </Btn>
-        <Btn label="Home page" onClick={home}>
+        <Btn label={tr('nav.home')} onClick={home}>
           <House size={21} />
         </Btn>
         <Address />
@@ -399,10 +400,10 @@ export function Toolbar() {
                 )}
               </Btn>
             ))}
-        <Btn label="All tabs" onClick={() => panel('Tabs')}>
+        <Btn label={tr('nav.allTabs')} onClick={() => panel('Tabs')}>
           <ChevronDown size={20} />
         </Btn>
-        <Btn label="Browser menu" onClick={() => panel('Menu')}>
+        <Btn label={tr('nav.menu')} onClick={() => panel('Menu')}>
           <EllipsisVertical size={21} />
         </Btn>
       </div>

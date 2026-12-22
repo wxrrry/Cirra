@@ -44,6 +44,7 @@ jobs:
       - name: Build Windows Setup installer
         shell: pwsh
         run: |
+          node installer/art.cjs
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue)?.Source
           if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
             $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
@@ -75,17 +76,39 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run package
-      - name: Verify, archive and build DMG for macOS
+      - name: Verify, archive and build branded DMG for macOS
         run: |
           test -f "release/Cirra.app/Contents/MacOS/Cirra"
           test -f "release/Cirra.app/Contents/Resources/app.asar"
+          node installer/art.cjs
           mkdir -p artifacts
           ditto -c -k --sequesterRsrc --keepParent release/Cirra.app artifacts/Cirra-macOS-arm64.zip
           rm -rf dmg-stage
           mkdir -p dmg-stage
           cp -R release/Cirra.app dmg-stage/Cirra.app
-          ln -s /Applications dmg-stage/Applications
-          hdiutil create -volname "Cirra" -srcfolder dmg-stage -ov -format UDZO artifacts/Cirra-macOS-arm64.dmg
+          if command -v brew >/dev/null 2>&1; then
+            brew install create-dmg || true
+          fi
+          if command -v create-dmg >/dev/null 2>&1; then
+            create-dmg \
+              --volname "Cirra" \
+              --background "installer/dmg-bg.png" \
+              --window-pos 200 120 \
+              --window-size 640 400 \
+              --icon-size 110 \
+              --icon "Cirra.app" 175 205 \
+              --hide-extension "Cirra.app" \
+              --app-drop-link 465 205 \
+              "artifacts/Cirra-macOS-arm64.dmg" \
+              "dmg-stage/" || {
+                echo "create-dmg failed, falling back to hdiutil"
+                ln -s /Applications dmg-stage/Applications
+                hdiutil create -volname "Cirra" -srcfolder dmg-stage -ov -format UDZO artifacts/Cirra-macOS-arm64.dmg
+              }
+          else
+            ln -s /Applications dmg-stage/Applications
+            hdiutil create -volname "Cirra" -srcfolder dmg-stage -ov -format UDZO artifacts/Cirra-macOS-arm64.dmg
+          fi
           rm -rf dmg-stage
           test -s "artifacts/Cirra-macOS-arm64.dmg"
           ls -lh artifacts/

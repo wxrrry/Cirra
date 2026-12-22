@@ -41,7 +41,7 @@ const { _electron: electron } = require('playwright-core'),
   );
   const app = await electron.launch({
     args: ['.'],
-    env: { ...process.env, CIRRA_TEST_PROFILE: root, CIRRA_WINDOWED: 'yes' },
+    env: { ...process.env, CIRRA_TEST_PROFILE: root, CIRRA_WINDOWED: 'yes', CIRRA_TEST_LOCALE: 'en-US' },
     timeout: 30000,
   });
   try {

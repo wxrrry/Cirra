@@ -60,6 +60,7 @@ import {
 } from './store';
 import { Btn, Icon, tabMenu } from './shell';
 import { Preferences, Checkbox, Range } from './settings';
+import { t as tr } from './i18n';
 const confirm = (title: string, text: string, action: () => any, button = 'Delete') =>
   modal('Confirm', { title, text, action, button });
 function Filter() {
@@ -67,9 +68,9 @@ function Filter() {
     <label className="field row">
       <Search size={17} />
       <input
-        aria-label="Filter"
+        aria-label={tr('panel.filter')}
         value={ui.filter}
-        placeholder="Search..."
+        placeholder={tr('panel.filter')}
         onChange={(e) => {
           ui.filter = e.target.value;
           update(false);
@@ -81,10 +82,10 @@ function Filter() {
 function match(l: Link) {
   return (l.name + ' ' + l.url + ' ' + (l.group || '')).toLowerCase().includes(ui.filter.toLowerCase());
 }
-export function Jump({ to, label = to }: { to: Section; label?: string }) {
+export function Jump({ to, label }: { to: Section; label?: string }) {
   return (
     <button className="entry" onClick={() => panel(to)}>
-      {label}
+      {label ?? tr('sec.' + to)}
       <ChevronRight size={17} />
     </button>
   );
@@ -92,7 +93,7 @@ export function Jump({ to, label = to }: { to: Section; label?: string }) {
 export function Private() {
   return (
     <button className="entry" onClick={() => api('private')}>
-      New private window
+      {tr('panel.private')}
       <Shield size={17} />
     </button>
   );
@@ -102,7 +103,7 @@ function Spaces() {
     <>
       <button className="primary" onClick={() => modal('Space')}>
         <Plus size={16} />
-        New Space
+        {tr('spaces.new')}
       </button>
       {state.spaces.map((s) => {
         const Icon = ({ Orbit, Compass, Briefcase, Cloud, Heart, Music, Star } as any)[s.icon] || Orbit;
@@ -166,7 +167,7 @@ function Spaces() {
           </div>
         );
       })}
-      <small>Drag to reorder. Each Space has separate cookies and tabs.</small>
+      <small>{tr('spaces.hint')}</small>
     </>
   );
 }
@@ -213,16 +214,16 @@ function Weather() {
     [locating, setLocating] = useState(false);
   async function detectLocation() {
     setLocating(true);
-    status('Detecting your location…');
+    status(tr('w.detecting'));
     try {
       const loc = await api('locate');
       state.city = { name: loc.name, lat: loc.lat, lon: loc.lon };
       state.weather = true;
-      toast('Location set to ' + loc.name);
+      toast(tr('w.toast', { name: loc.name }));
       panel('');
       update();
     } catch {
-      status('Could not detect your location. Try searching by city name.');
+      status(tr('w.detectFail'));
     } finally {
       setLocating(false);
     }
@@ -231,32 +232,32 @@ function Weather() {
     <>
       <button className="primary" type="button" disabled={locating} onClick={detectLocation}>
         <LocateFixed size={16} />
-        {locating ? 'Detecting…' : 'Detect my location'}
+        {locating ? tr('w.detecting') : tr('w.detect')}
       </button>
       <form
         className="row"
         onSubmit={async (e) => {
           e.preventDefault();
-          status('Searching…');
+          status(tr('w.searching'));
           set([]);
           try {
             const results = await api('cities', new FormData(e.currentTarget).get('city'));
             set(results);
-            status(results.length ? '' : 'No cities found. Try a nearby town.');
+            status(results.length ? '' : tr('w.notFound'));
           } catch {
-            status('Could not reach Open-Meteo. Try again later.');
+            status(tr('w.netFail'));
           }
         }}
       >
         <input
           aria-label="City"
           className="field"
-          placeholder="City name"
+          placeholder={tr('w.cityPlaceholder')}
           name="city"
           minLength={2}
           required
         />
-        <button className="primary">Find</button>
+        <button className="primary">{tr('w.find')}</button>
       </form>
       {message && <small>{message}</small>}
       {cities.map((c) => (
@@ -274,13 +275,11 @@ function Weather() {
         </button>
       ))}
       {state.city && <p>{state.city.name}</p>}
-      <Checkbox name="fahrenheit" label="Use Fahrenheit" />
-      <Checkbox name="weather" label="Show on home screen" />
-      <p>
-        City searches and selected coordinates go to Open-Meteo. Conditions refresh every 15 minutes.
-      </p>
+      <Checkbox name="fahrenheit" label={tr('w.fahrenheit')} />
+      <Checkbox name="weather" label={tr('w.showHome')} />
+      <p>{tr('w.note')}</p>
       <button className="entry" onClick={() => add('https://open-meteo.com/')}>
-        Weather data by Open-Meteo
+        {tr('w.by')}
         <ChevronRight size={16} />
       </button>
     </>
@@ -465,7 +464,7 @@ function size(n: number) {
 function Downloads() {
   return (
     <>
-      {!ui.downloads.length && <p>Files you download will appear here.</p>}
+      {!ui.downloads.length && <p>{tr('downloads.empty')}</p>}
       {ui.downloads.map((d) => {
         const pending = d.status === 'progressing',
           complete = d.status === 'completed';
@@ -590,15 +589,20 @@ function Vault() {
         <p>The password vault is unavailable in private windows.</p>
       ) : (
         <>
-          <Checkbox name="remember" label="Allow saving passwords" />
-          <button
-            disabled={!state.remember}
-            className="primary"
-            onClick={() => modal('Password', { url })}
-          >
-            <Plus size={16} />
-            Add password
-          </button>
+          <Checkbox name="remember" label={tr('set.remember')} />
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <button
+              disabled={!state.remember}
+              className="primary"
+              onClick={() => modal('Password', { url })}
+            >
+              <Plus size={16} />
+              {tr('vault.addPassword')}
+            </button>
+            <button className="chip" onClick={() => panel('Import')}>
+              {tr('vault.importCsv')}
+            </button>
+          </div>
           <p>
             Passwords are encrypted with Windows account protection. Copying places a password on your
             system clipboard.
@@ -644,7 +648,7 @@ function Extensions() {
       ui.extensions = await api('extension', cmd, current().id, id);
       update(false);
     } catch {
-      toast('This extension could not be loaded.');
+      toast(tr('ext.loadErr'));
     }
   }
   const all = ui.extensions.filter((e) => e.space === current().id);
@@ -654,16 +658,16 @@ function Extensions() {
     ? all.filter((e) => (e.name + ' ' + (e.description || '')).toLowerCase().includes(q))
     : all;
   return ui.private ? (
-    <p>Extensions are disabled in private windows.</p>
+    <p>{tr('ext.privateOff')}</p>
   ) : (
     <>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <button className="primary" onClick={() => act('install')}>
           <Plus size={15} />
-          Load unpacked extension
+          {tr('ext.loadUnpacked')}
         </button>
         <button className="chip" onClick={() => panel('Import')}>
-          Import from browser
+          {tr('ext.importFromBrowser')}
         </button>
       </div>
       {all.length > 0 && (
@@ -671,19 +675,17 @@ function Extensions() {
           <label className="field row">
             <Search size={16} />
             <input
-              aria-label="Filter extensions"
+              aria-label={tr('ext.filter')}
               value={query}
-              placeholder="Filter extensions…"
+              placeholder={tr('ext.filter')}
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          <small>
-            {enabledCount} of {all.length} enabled in {current().name}
-          </small>
+          <small>{tr('ext.count', { on: enabledCount, total: all.length, space: current().name })}</small>
         </>
       )}
-      {!all.length && <small>No extensions in this Space.</small>}
-      {all.length > 0 && !items.length && <small>No matching extensions.</small>}
+      {!all.length && <small>{tr('ext.empty')}</small>}
+      {all.length > 0 && !items.length && <small>{tr('ext.noMatch')}</small>}
       {items.map((e) => (
         <div className={'ext-card' + (e.enabled ? '' : ' ext-disabled')} key={e.id}>
           <div className="row" style={{ alignItems: 'flex-start', gap: 12 }}>
@@ -704,41 +706,41 @@ function Extensions() {
               {e.description ? (
                 <p className="ext-desc">{e.description}</p>
               ) : (
-                <small className="ext-desc">No description provided.</small>
+                <small className="ext-desc">{tr('ext.noDesc')}</small>
               )}
             </div>
             <button className="chip" onClick={() => act('toggle', e.id)}>
-              {e.enabled ? 'Disable' : 'Enable'}
+              {e.enabled ? tr('ext.disable') : tr('ext.enable')}
             </button>
           </div>
           <div className="row ext-actions">
             {e.enabled && e.popup && (
               <button className="chip" onClick={() => act('popup', e.id)}>
                 <ExternalLink size={14} />
-                Open
+                {tr('ext.open')}
               </button>
             )}
             <button
               className={'chip' + (e.pinned ? ' chosen' : '')}
-              aria-label={e.pinned ? 'Unpin extension' : 'Pin extension'}
+              aria-label={e.pinned ? tr('ext.pinned') : tr('ext.pin')}
               onClick={() => act('pin', e.id)}
             >
               <Pin size={14} />
-              {e.pinned ? 'Pinned' : 'Pin'}
+              {e.pinned ? tr('ext.pinned') : tr('ext.pin')}
             </button>
             {e.enabled && e.options && (
               <button className="chip" onClick={() => act('options', e.id)}>
                 <SlidersHorizontal size={14} />
-                Settings
+                {tr('ext.settings')}
               </button>
             )}
             <div className="grow" />
-            <Btn label="Remove extension" onClick={() => act('remove', e.id)}>
+            <Btn label={tr('ext.remove')} onClick={() => act('remove', e.id)}>
               <Trash2 size={15} />
             </Btn>
           </div>
           <details className="ext-details">
-            <summary>Permissions ({(e.permissions || []).length})</summary>
+            <summary>{tr('ext.perms', { n: (e.permissions || []).length })}</summary>
             {(e.permissions || []).length ? (
               <div className="chips" style={{ marginTop: 6 }}>
                 {e.permissions.map((perm: string) => (
@@ -748,7 +750,7 @@ function Extensions() {
                 ))}
               </div>
             ) : (
-              <small>None declared</small>
+              <small>{tr('ext.noneDeclared')}</small>
             )}
             {e.path && (
               <small className="cut" title={e.path} style={{ marginTop: 6, display: 'block' }}>
@@ -758,10 +760,7 @@ function Extensions() {
           </details>
         </div>
       ))}
-      <small>
-        Only load trusted folders. Chromium extension support is partial. Extensions can read or
-        change sites covered by their permissions.
-      </small>
+      <small>{tr('ext.trustNote')}</small>
     </>
   );
 }
@@ -854,7 +853,7 @@ function Menu() {
   return (
     <>
       <button className="entry" onClick={() => add()}>
-        New tab<small>Ctrl + T</small>
+        {tr('nav.newTab')}<small>Ctrl / ⌘ + T</small>
       </button>
       <Private />
       {active().url && !active().home && (
@@ -866,7 +865,7 @@ function Menu() {
               panel('');
             }}
           >
-            Save page offline
+            {tr('panel.saveOffline')}
             <FileDown size={17} />
           </button>
           <button
@@ -876,7 +875,7 @@ function Menu() {
               panel('');
             }}
           >
-            Print
+            {tr('panel.print')}
           </button>
         </>
       )}
@@ -918,9 +917,13 @@ export function Panels() {
       <section className={'panel ' + ui.panel}>
         <div className="row title">
           <h2 className="grow">
-            {ui.panel === 'Menu' ? <img src="assets/cirra.svg" width="102" alt="Cirra" /> : ui.panel}
+            {ui.panel === 'Menu' ? (
+              <img src="assets/cirra.svg" width="102" alt="Cirra" />
+            ) : (
+              tr('sec.' + ui.panel)
+            )}
           </h2>
-          <Btn label="Close panel" onClick={() => panel('')}>
+          <Btn label={tr('panel.close')} onClick={() => panel('')}>
             <X size={19} />
           </Btn>
         </div>

@@ -6,7 +6,7 @@ const { _electron: electron } = require('playwright-core'),
   let profile = fs.mkdtempSync(path.resolve('profile-'));
   const app = await electron.launch({
     args: ['.'],
-    env: { ...process.env, CIRRA_TEST_PROFILE: profile, CIRRA_WINDOWED: 'yes' },
+    env: { ...process.env, CIRRA_TEST_PROFILE: profile, CIRRA_WINDOWED: 'yes', CIRRA_TEST_LOCALE: 'en-US' },
     timeout: 20000,
   });
   try {

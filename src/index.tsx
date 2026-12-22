@@ -30,6 +30,7 @@ import {
   useStateVersion,
 } from './store';
 import { Startup } from './ascii';
+import { t as tr } from './i18n';
 function App() {
   useStateVersion();
   const s = current(),
@@ -87,22 +88,18 @@ function App() {
       ) : r?.error ? (
         <main>
           <div className="failure stack">
-            <h2>Couldn’t open this page</h2>
+            <h2>{tr('err.title')}</h2>
             <p>{r.error}</p>
             <div className="route-info">
-              <span>
-                Route: System ({r.proxy || 'DIRECT'})
-              </span>
-              <span>
-                {t.clean ? 'Extensions bypassed' : 'Extensions active'}
-              </span>
+              <span>{tr('err.route', { proxy: r.proxy || 'DIRECT' })}</span>
+              <span>{t.clean ? tr('err.extBypassed') : tr('err.extActive')}</span>
             </div>
             <div className="row" style={{ flexWrap: 'wrap' }}>
               <button className="primary" onClick={() => go(t.url)}>
-                Try again
+                {tr('err.retry')}
               </button>
               <button className="chip" onClick={() => openClean(t)}>
-                {t.clean ? 'Open with extensions' : 'Open without extensions'}
+                {t.clean ? tr('err.openWithExt') : tr('err.openClean')}
               </button>
             </div>
           </div>
@@ -156,57 +153,152 @@ function App() {
         !ui.splash &&
         !ui.panel &&
         !ui.modal &&
-        ui.system &&
-        !ui.system.isDefaultBrowser &&
-        !state.defaultPromptDismissed &&
-        !ui.defaultBannerHidden && (
-          <div className="default-prompt" role="dialog" aria-label="Default browser prompt">
+        ui.updateInfo?.available &&
+        state.skippedUpdateTag !== ui.updateInfo.tag &&
+        !ui.updateBannerHidden && (
+          <div className="update-banner" role="dialog" aria-label={tr('prompt.updateTitle', { tag: ui.updateInfo.tag })}>
             <div className="stack" style={{ gap: 8 }}>
-              <strong>Set Cirra as your default browser</strong>
-              <small>Open links from other apps directly in Cirra.</small>
+              <strong>{tr('prompt.updateTitle', { tag: ui.updateInfo.tag })}</strong>
+              <small>{tr('prompt.updateDesc', { current: ui.updateInfo.currentVersion })}</small>
               <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
                 <button
                   className="primary"
-                  onClick={async () => {
-                    try {
-                      const isDefault = await api('system', 'defaults');
-                      if (ui.system) ui.system.isDefaultBrowser = !!isDefault;
-                      ui.defaultBannerHidden = true;
-                      toast(
-                        isDefault
-                          ? 'Cirra is now your default browser'
-                          : 'Confirm Cirra in system settings',
-                      );
-                      update(false);
-                    } catch (e) {
-                      toast(String(e).split('Error: ').pop() || 'Could not update default browser');
-                    }
-                  }}
-                >
-                  Set as default
-                </button>
-                <button
-                  className="chip"
                   onClick={() => {
-                    ui.defaultBannerHidden = true;
+                    api('openExternal', ui.updateInfo!.downloadUrl);
+                    ui.updateBannerHidden = true;
                     update(false);
                   }}
                 >
-                  Not now
+                  {tr('prompt.updateDownload')}
                 </button>
                 <button
                   className="chip"
                   onClick={() => {
-                    state.defaultPromptDismissed = true;
+                    ui.updateBannerHidden = true;
+                    update(false);
+                  }}
+                >
+                  {tr('prompt.updateLater')}
+                </button>
+                <button
+                  className="chip"
+                  onClick={() => {
+                    state.skippedUpdateTag = ui.updateInfo!.tag;
                     update();
                   }}
                 >
-                  Don’t ask again
+                  {tr('prompt.updateSkip')}
                 </button>
               </div>
             </div>
           </div>
         )}
+      {(() => {
+        const showDefault =
+          !ui.private &&
+          !ui.splash &&
+          !ui.panel &&
+          !ui.modal &&
+          ui.system &&
+          !ui.system.isDefaultBrowser &&
+          !state.defaultPromptDismissed &&
+          !ui.defaultBannerHidden;
+        const showImport =
+          !ui.private &&
+          !ui.splash &&
+          !ui.panel &&
+          !ui.modal &&
+          !showDefault &&
+          !state.hasImported &&
+          !state.importPromptDismissed &&
+          !ui.importBannerHidden;
+        if (showDefault) {
+          return (
+            <div className="default-prompt" role="dialog" aria-label="Default browser prompt">
+              <div className="stack" style={{ gap: 8 }}>
+                <strong>{tr('prompt.defaultTitle')}</strong>
+                <small>{tr('prompt.defaultDesc')}</small>
+                <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                  <button
+                    className="primary"
+                    onClick={async () => {
+                      try {
+                        const isDefault = await api('system', 'defaults');
+                        if (ui.system) ui.system.isDefaultBrowser = !!isDefault;
+                        ui.defaultBannerHidden = true;
+                        toast(isDefault ? tr('prompt.defaultDone') : tr('prompt.defaultConfirm'));
+                        update(false);
+                      } catch (e) {
+                        toast(String(e).split('Error: ').pop() || 'Error');
+                      }
+                    }}
+                  >
+                    {tr('prompt.setDefault')}
+                  </button>
+                  <button
+                    className="chip"
+                    onClick={() => {
+                      ui.defaultBannerHidden = true;
+                      update(false);
+                    }}
+                  >
+                    {tr('prompt.notNow')}
+                  </button>
+                  <button
+                    className="chip"
+                    onClick={() => {
+                      state.defaultPromptDismissed = true;
+                      update();
+                    }}
+                  >
+                    {tr('prompt.dontAsk')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        }
+        if (showImport) {
+          return (
+            <div className="default-prompt" role="dialog" aria-label="Import data prompt">
+              <div className="stack" style={{ gap: 8 }}>
+                <strong>{tr('prompt.importTitle')}</strong>
+                <small>{tr('prompt.importDesc')}</small>
+                <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                  <button
+                    className="primary"
+                    onClick={() => {
+                      ui.importBannerHidden = true;
+                      panel('Import');
+                    }}
+                  >
+                    {tr('prompt.importAction')}
+                  </button>
+                  <button
+                    className="chip"
+                    onClick={() => {
+                      ui.importBannerHidden = true;
+                      update(false);
+                    }}
+                  >
+                    {tr('prompt.notNow')}
+                  </button>
+                  <button
+                    className="chip"
+                    onClick={() => {
+                      state.importPromptDismissed = true;
+                      update();
+                    }}
+                  >
+                    {tr('prompt.dontAsk')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        }
+        return null;
+      })()}
       {ui.toast && <div className="toast">{ui.toast}</div>}
     </>
   );
@@ -334,6 +426,18 @@ async function start() {
     !ui.private &&
     !matchMedia('(prefers-reduced-motion: reduce)').matches;
   createRoot(document.getElementById('root')!).render(<App />);
+  if (!ui.private) {
+    setTimeout(() => {
+      api('checkUpdate')
+        .then((info) => {
+          if (info) {
+            ui.updateInfo = info;
+            update(false);
+          }
+        })
+        .catch(() => {});
+    }, 3000);
+  }
   setInterval(async () => {
     if (
       !ui.private &&

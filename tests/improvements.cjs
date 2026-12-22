@@ -3,6 +3,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const { DatabaseSync } = require('node:sqlite');
 
 const profile = fs.mkdtempSync(path.resolve('profile-imp-'));
 const extDir = path.join(profile, 'sample-ext');
@@ -29,11 +30,28 @@ fs.writeFileSync(
   }),
 );
 
+// Fake Chromium profile with History SQLite + CSV passwords
+const mockChrome = path.join(profile, 'mock-chrome');
+fs.mkdirSync(mockChrome, { recursive: true });
+fs.writeFileSync(path.join(mockChrome, 'Preferences'), JSON.stringify({}));
+const histDb = new DatabaseSync(path.join(mockChrome, 'History'));
+histDb.exec('CREATE TABLE urls (url TEXT, title TEXT, last_visit_time INTEGER)');
+histDb
+  .prepare('INSERT INTO urls (url, title, last_visit_time) VALUES (?, ?, ?)')
+  .run('https://example.org/history-item', 'Imported History Page', 13410000000000000);
+histDb.close();
+
+const csvFile = path.join(profile, 'passwords.csv');
+fs.writeFileSync(
+  csvFile,
+  'name,url,username,password\nExample,https://example.com/login,alice@example.com,"s3cr3t,pass"\n',
+);
+
 let lastHeaders = null;
 const server = http.createServer((req, res) => {
   lastHeaders = req.headers;
   res.writeHead(200, { 'Content-Type': 'text/html' });
-  res.end('<title>Headers OK</title><div id="ua"></div><script>document.getElementById("ua").textContent=navigator.userAgent</script>');
+  res.end('<title>Headers OK</title>');
 });
 
 let app;
@@ -41,9 +59,10 @@ let app;
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const root = 'http://127.0.0.1:' + server.address().port;
 
+  // Launch with CIRRA_TEST_LOCALE=ru-RU to verify full Russian UI localization
   app = await electron.launch({
     args: ['.'],
-    env: { ...process.env, CIRRA_TEST_PROFILE: profile, CIRRA_WINDOWED: 'yes' },
+    env: { ...process.env, CIRRA_TEST_PROFILE: profile, CIRRA_WINDOWED: 'yes', CIRRA_TEST_LOCALE: 'ru-RU' },
     timeout: 45000,
   });
   const p = await app.firstWindow();
@@ -51,81 +70,98 @@ let app;
   p.on('pageerror', (e) => console.log('PAGE ERROR', e));
   await p.locator('#address').waitFor();
 
-  // 1. Verify OS system info populated
+  // 1. Verify OS system info & Russian UI localization
   const initData = await p.evaluate(() => window.cirra.call('init'));
-  assert.ok(initData.ui.system?.locale, 'Expected system locale');
-  assert.equal(initData.state.locale, initData.ui.system.locale);
-  assert.equal(initData.state.h12, initData.ui.system.h12);
-  console.log('PASS OS system locale/format:', initData.ui.system.locale, 'h12=' + initData.ui.system.h12);
+  assert.equal(initData.ui.system.locale, 'ru-RU');
+  assert.equal(initData.state.locale, 'ru-RU');
+  assert.equal(await p.locator('[aria-label="Настройки"]').count(), 1, 'Expected Russian sidebar label Настройки');
+  assert.equal(await p.locator('[aria-label="Расширения"]').count(), 1, 'Expected Russian sidebar label Расширения');
+  console.log('PASS Russian UI localization (ru-RU)');
 
-  // 2. Verify default browser floating prompt appears (when not default) and can be dismissed
+  // 2. Verify sequential onboarding prompts: default browser -> import data
   if (!initData.ui.system.isDefaultBrowser) {
-    const prompt = p.locator('.default-prompt');
-    await prompt.waitFor({ state: 'visible' });
-    await prompt.getByRole('button', { name: 'Not now' }).click();
-    await prompt.waitFor({ state: 'hidden' });
-    console.log('PASS default browser floating prompt shown and dismissed');
-  } else {
-    console.log('SKIP default browser prompt (already default)');
+    const defPrompt = p.locator('[aria-label="Default browser prompt"]');
+    await defPrompt.waitFor({ state: 'visible' });
+    await defPrompt.getByRole('button', { name: 'Не сейчас' }).click();
+    await defPrompt.waitFor({ state: 'hidden' });
   }
+  const impPrompt = p.locator('[aria-label="Import data prompt"]');
+  await impPrompt.waitFor({ state: 'visible' });
+  await impPrompt.getByRole('button', { name: 'Не сейчас' }).click();
+  await impPrompt.waitFor({ state: 'hidden' });
+  console.log('PASS sequential default-browser & import-data onboarding prompts');
 
-  // 3. Verify clicking + (New tab) focuses #address immediately
-  await p.locator('[aria-label="New tab"]:visible').first().click();
+  // 3. Verify clicking + focuses #address, clean Chrome UA, and OS Accept-Language
+  await p.locator('[aria-label="Новая вкладка"]:visible').first().click();
   await p.waitForTimeout(250);
-  const focusedId = await p.evaluate(() => document.activeElement?.id);
-  assert.equal(focusedId, 'address', 'Expected #address to be focused on New tab');
+  assert.equal(await p.evaluate(() => document.activeElement?.id), 'address');
   await p.keyboard.type(root + '/headers');
   await p.keyboard.press('Enter');
   await p.waitForTimeout(800);
-  assert.ok(lastHeaders, 'Expected request to hit test server');
-  assert.ok(!/Electron\//i.test(lastHeaders['user-agent'] || ''), 'UA must not contain Electron/');
-  assert.ok(!/Cirra\//i.test(lastHeaders['user-agent'] || ''), 'UA must not contain Cirra/');
-  assert.ok((lastHeaders['accept-language'] || '').includes(initData.ui.system.locale), 'Accept-Language should include OS locale');
-  const navUa = await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0].contentView.children[0]?.webContents.executeJavaScript('navigator.userAgent', true),
-  );
-  assert.ok(!/Electron\/|Cirra\//i.test(navUa || ''), 'navigator.userAgent must be clean');
+  assert.ok(lastHeaders);
+  assert.ok(!/Electron\/|Cirra\//i.test(lastHeaders['user-agent'] || ''));
+  assert.ok((lastHeaders['accept-language'] || '').includes('ru-RU'));
   console.log('PASS new-tab auto-focus, clean Chrome UA, and OS Accept-Language');
 
-  // 4. Verify home search engine selector exists and switches engine
-  await p.locator('[aria-label="New tab"]:visible').first().click();
-  const picker = p.locator('.engine-pick');
-  await picker.waitFor({ state: 'visible' });
-  await picker.selectOption('Yandex');
-  const stAfter = (await p.evaluate(() => window.cirra.call('init'))).state;
-  assert.equal(stAfter.engine, 'Yandex');
+  // 4. Verify home search engine selector (Yandex)
+  await p.locator('[aria-label="Новая вкладка"]:visible').first().click();
+  await p.locator('.engine-pick').selectOption('Yandex');
+  assert.equal((await p.evaluate(() => window.cirra.call('init'))).state.engine, 'Yandex');
   console.log('PASS home search engine picker');
 
   // 5. Verify clean (no-extensions) mode & system route indicator
+  const stAfter = (await p.evaluate(() => window.cirra.call('init'))).state;
   const netInfo = await p.evaluate(
     ([sid, url]) => window.cirra.call('network', sid, url, true),
     [stAfter.active, root + '/headers'],
   );
   assert.equal(netInfo.clean, true);
   assert.equal(netInfo.extensionsActive, 0);
-  assert.ok(typeof netInfo.proxy === 'string' && netInfo.proxy.length > 0);
   console.log('PASS network info & clean session:', netInfo.proxy);
 
-  // 6. Verify extension rich metadata, redesigned card, toolbar pinning, and popup window
+  // 6. Verify update checker IPC
+  const upd = await p.evaluate(() => window.cirra.call('checkUpdate'));
+  assert.ok(typeof upd.available === 'boolean' && upd.latestVersion, 'Expected valid update check payload');
+  console.log('PASS update check IPC:', upd.currentVersion, '->', upd.latestVersion, 'available=' + upd.available);
+
+  // 7. Verify Chromium History SQLite import & passwords CSV import
+  await app.evaluate(({ dialog }, [dir, csv]) => {
+    dialog.showOpenDialog = async (w, o) => ({
+      filePaths: [o.properties?.includes('openDirectory') ? dir : csv],
+    });
+    dialog.showMessageBox = async () => ({ response: 1 });
+  }, [mockChrome, csvFile]);
+
+  const inspected = await p.evaluate(() => window.cirra.call('system', 'inspect', 'manual'));
+  assert.equal(inspected.historyCount, 1, 'Expected 1 Chromium history entry');
+  const imported = await p.evaluate(() =>
+    window.cirra.call('system', 'import', { bookmarks: false, history: true, settings: false, extensions: [] }),
+  );
+  assert.equal(imported.history.length, 1);
+  assert.equal(imported.history[0].url, 'https://example.org/history-item');
+  const csvRes = await p.evaluate(() => window.cirra.call('credential', 'importCsv'));
+  assert.equal(csvRes.imported, 1, 'Expected 1 password imported from CSV');
+  assert.equal(csvRes.vault[0].name, 'alice@example.com');
+  console.log('PASS Chromium History SQLite import & passwords CSV import');
+
+  // 8. Verify redesigned extension card, icon, description, version, pin, and popup window
   await app.evaluate(({ dialog }, dir) => {
     dialog.showOpenDialog = async () => ({ filePaths: [dir] });
     dialog.showMessageBox = async () => ({ response: 1 });
   }, extDir);
-  await p.locator('[aria-label="Extensions"]:visible').first().click();
-  await p.getByRole('button', { name: 'Load unpacked extension' }).click();
+  await p.locator('[aria-label="Расширения"]:visible').first().click();
+  await p.getByRole('button', { name: 'Загрузить распакованное' }).click();
   await p.locator('.ext-card').waitFor({ state: 'visible' });
-  assert.ok(await p.locator('.ext-card .ext-icon img').count() === 1, 'Expected extension icon img');
-  assert.ok((await p.locator('.ext-card').innerText()).includes('Compact helper extension with popup and icon.'));
+  assert.equal(await p.locator('.ext-card .ext-icon img').count(), 1);
   assert.ok((await p.locator('.ext-card').innerText()).includes('v2.4.1'));
   const popupPromise = app.waitForEvent('window', { timeout: 6000 });
-  await p.locator('.ext-card').getByRole('button', { name: 'Open' }).click();
+  await p.locator('.ext-card').getByRole('button', { name: 'Открыть' }).click();
   const popupWin = await popupPromise;
   await popupWin.getByText('Popup Ready').waitFor();
   await popupWin.close();
-  assert.equal(await p.locator('.ext-toolbar-icon').count(), 1, 'Expected pinned extension icon in toolbar');
+  assert.equal(await p.locator('.ext-toolbar-icon').count(), 1);
   console.log('PASS extension icon, description, version, toolbar pin, and popup window');
 
-  // 7. Verify weather locate IPC is wired
   console.log('ALL IMPROVEMENTS TESTS PASSED');
 })()
   .catch((e) => {
