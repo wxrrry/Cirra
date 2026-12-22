@@ -33,7 +33,81 @@ import { Startup } from './ascii';
 import { Palette } from './palette';
 import { t as tr } from './i18n';
 import { reopenClosed, setZoom } from './store';
-import { ChevronUp, ChevronDown, X as XIcon } from 'lucide-react';
+import { encodeQr } from './qr';
+import { ChevronUp, ChevronDown, X as XIcon, Copy } from 'lucide-react';
+
+function QrPopover({ url }: { url: string }) {
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        ui.qr = false;
+        update(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const matrix = encodeQr(url);
+  const quiet = 2;
+  const size = matrix ? matrix.length + quiet * 2 : 0;
+  return (
+    <div
+      className="veil"
+      style={{ zIndex: 13 }}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) {
+          ui.qr = false;
+          update(false);
+        }
+      }}
+    >
+      <div className="qr-card" role="dialog" aria-label={tr('qr.title')}>
+        <div className="row" style={{ width: '100%' }}>
+          <strong className="grow">{tr('qr.title')}</strong>
+          <button
+            type="button"
+            className="icon"
+            aria-label={tr('panel.close')}
+            onClick={() => {
+              ui.qr = false;
+              update(false);
+            }}
+          >
+            <XIcon size={16} />
+          </button>
+        </div>
+        {matrix ? (
+          <div className="qr-box">
+            <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={url}>
+              <rect width={size} height={size} fill="#fff" />
+              {matrix.map((row, r) =>
+                row.map((dark, c) =>
+                  dark ? <rect key={`${r}-${c}`} x={c + quiet} y={r + quiet} width={1} height={1} fill="#000" /> : null,
+                ),
+              )}
+            </svg>
+          </div>
+        ) : (
+          <small>{tr('qr.tooLong')}</small>
+        )}
+        <small className="cut" style={{ maxWidth: '100%' }} title={url}>
+          {url}
+        </small>
+        <button
+          type="button"
+          className="chip"
+          onClick={async () => {
+            await api('copy', url);
+            toast(tr('qr.urlCopied'));
+          }}
+        >
+          <Copy size={14} />
+          {tr('qr.copyUrl')}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function FindBar() {
   const t = active();
@@ -88,15 +162,27 @@ function App() {
     t = active(),
     r = ui.runtime[t.id],
     site = !!t.url && !t.home,
-    overlay = !!(ui.panel || ui.focus || ui.menu || ui.modal || ui.splash || ui.palette || ui.find.open);
+    overlay = !!(ui.panel || ui.focus || ui.menu || ui.modal || ui.splash || ui.palette || ui.qr || ui.find.open);
   const splitTab =
     ui.splitTabId && ui.splitTabId !== t.id
       ? s.tabs.find((x) => x.id === ui.splitTabId && x.url && !x.home)
       : undefined;
+  React.useEffect(() => {
+    if (!ui.zen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        ui.zen = false;
+        update(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [ui.zen]);
   useLayoutEffect(() => {
     let root = document.documentElement;
     root.classList.toggle('static', !state.motion);
     root.classList.toggle('night', s.dark);
+    root.classList.toggle('zen', ui.zen);
     const leftOffset = (state.compact ? 56 : 72) + (state.verticalTabs ? 220 : 0);
     for (const [k, v] of Object.entries({
       rail: state.compact ? '56px' : '72px',
@@ -122,8 +208,9 @@ function App() {
       splitTab?.id || '',
       splitTab?.url || '',
       !!splitTab?.clean,
+      !!ui.zen,
     );
-    api('sidebarView', s.id, overlay ? '' : ui.sidebarAppUrl, leftOffset);
+    api('sidebarView', s.id, overlay || ui.zen ? '' : ui.sidebarAppUrl, leftOffset);
   }, [
     s.id,
     t.id,
@@ -134,6 +221,7 @@ function App() {
     splitTab?.url,
     splitTab?.clean,
     overlay,
+    ui.zen,
     ui.sidebarAppUrl,
     !!r?.error,
     state.compact,
@@ -149,8 +237,20 @@ function App() {
     <>
       <Sky />
       <Startup />
-      <Rail />
-      <Toolbar />
+      {!ui.zen && <Rail />}
+      {!ui.zen && <Toolbar />}
+      {ui.zen && (
+        <button
+          type="button"
+          className="zen-exit"
+          onClick={() => {
+            ui.zen = false;
+            update(false);
+          }}
+        >
+          {tr('zen.exit')} (Esc)
+        </button>
+      )}
       {!site ? (
         <Home key={t.id} />
       ) : r?.error ? (
@@ -185,6 +285,7 @@ function App() {
       <Panels key={ui.panel} />
       {ui.modal && <Editor />}
       {ui.palette && <Palette />}
+      {ui.qr && site && <QrPopover url={t.url} />}
       {ui.find.open && <FindBar />}
       {ui.hoverTab && !overlay && (
         <div
@@ -520,7 +621,10 @@ function key(k: string) {
   const s = current(),
     t = active();
   if (k === 'escape') {
-    if (ui.find.open) {
+    if (ui.qr) {
+      ui.qr = false;
+      update(false);
+    } else if (ui.find.open) {
       ui.find.open = false;
       ui.find.text = '';
       if (t.url && !t.home) api('action', t.id, 'stopFind');
@@ -531,11 +635,18 @@ function key(k: string) {
     } else if (ui.modal || ui.menu) {
       ui.modal = ui.menu = null;
       update(false);
+    } else if (ui.zen) {
+      ui.zen = false;
+      update(false);
     } else {
       dismiss();
       (document.activeElement as HTMLElement)?.blur();
       update(false);
     }
+  } else if (k === 'zen') {
+    ui.zen = !ui.zen;
+    if (ui.zen) dismiss();
+    update(false);
   } else if (k === 'l') {
     dismiss();
     ui.focusAddress++;

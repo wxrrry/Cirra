@@ -206,6 +206,8 @@ ipcMain.handle('cirra', async (event, method, ...args) => {
       return services.pickWallpaper(ctx, a);
     case 'backup':
       return services.backupProfile(ctx, a);
+    case 'sync':
+      return services.syncProfile(ctx, a, b);
     case 'network':
       return services.networkInfo(ctx, a, b, c);
     case 'init':

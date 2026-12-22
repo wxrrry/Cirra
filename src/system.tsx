@@ -378,15 +378,15 @@ export function Memory() {
       <div className="row numbers">
         <div>
           {stats.memory ?? '…'}
-          <small>MiB · Electron private</small>
+          <small>{tr('mem.unit')}</small>
         </div>
         <div>
           {stats.live ?? '…'}
-          <small>Live web tabs</small>
+          <small>{tr('mem.live')}</small>
         </div>
       </div>
       <label className="entry">
-        Memory saver
+        {tr('mem.saver')}
         <select
           value={state.memoryMode}
           onChange={(e) => {
@@ -395,7 +395,9 @@ export function Memory() {
           }}
         >
           {['Off', 'Balanced', 'Maximum', 'Ultra'].map((k) => (
-            <option key={k}>{k}</option>
+            <option key={k} value={k}>
+              {tr('mem.mode.' + k)}
+            </option>
           ))}
         </select>
       </label>
@@ -403,25 +405,22 @@ export function Memory() {
         {state.memoryMode === 'Ultra'
           ? tr('mem.ultraHint')
           : state.memoryMode === 'Balanced'
-            ? 'Keeps up to three eligible pages in memory and sleeps inactive tabs after 10 minutes.'
+            ? tr('mem.hintBalanced')
             : state.memoryMode === 'Maximum'
-              ? 'Keeps up to two eligible pages in memory and sleeps inactive tabs after a minute.'
-              : 'Automatic sleep is off.'}
+              ? tr('mem.hintMaximum')
+              : tr('mem.hintOff')}
       </p>
-      <p>
-        Sleeping tabs reload from their URL. Unsaved page state, scroll position and navigation history
-        may be lost. Pin important tabs to keep them awake.
-      </p>
+      <p>{tr('mem.sleepWarn')}</p>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <button
           className="primary"
           onClick={async () => {
             let n = await api('sleep');
             set(await api('memory'));
-            toast(n + ' tabs put to sleep');
+            toast(tr('mem.sleptToast', { n }));
           }}
         >
-          Sleep inactive tabs
+          {tr('mem.sleepBtn')}
         </button>
         <button
           className="chip"

@@ -27,6 +27,8 @@ import {
   Pin,
   ExternalLink,
   SlidersHorizontal,
+  Pause,
+  Play,
 } from 'lucide-react';
 import {
   active,
@@ -63,7 +65,7 @@ import { Preferences, Checkbox, Range } from './settings';
 import { t as tr } from './i18n';
 import { FocusPanel } from './focus';
 import { toggleSidebarApp } from './store';
-const confirm = (title: string, text: string, action: () => any, button = 'Delete') =>
+const confirm = (title: string, text: string, action: () => any, button = tr('common.delete')) =>
   modal('Confirm', { title, text, action, button });
 function Filter() {
   return (
@@ -122,19 +124,19 @@ function Spaces() {
               <div className="grow cut">
                 {s.name}
                 <small className="cut">
-                  {s.tabs.length} {s.tabs.length === 1 ? 'tab' : 'tabs'} · {allThemes()[s.theme]}
+                  {s.tabs.length} {s.tabs.length === 1 ? tr('spaces.tabOne') : tr('spaces.tabMany')} · {allThemes()[s.theme]}
                 </small>
               </div>
             </button>
-            <Btn label="Edit space" onClick={() => modal('Space', s)}>
+            <Btn label={tr('spaces.edit')} onClick={() => modal('Space', s)}>
               <Pencil size={16} />
             </Btn>
             <Btn
-              label="Duplicate space"
+              label={tr('spaces.duplicate')}
               onClick={() => {
                 const copy = structuredClone(s);
                 copy.id = id();
-                copy.name += ' copy';
+                copy.name += tr('spaces.copySuffix');
                 copy.history = [];
                 copy.permissions = {};
                 copy.usage = {};
@@ -151,12 +153,12 @@ function Spaces() {
               <Copy size={16} />
             </Btn>
             <Btn
-              label="Delete space"
+              label={tr('spaces.delete')}
               disabled={state.spaces.length === 1}
               onClick={() =>
                 confirm(
-                  'Delete ' + s.name + '?',
-                  'Tabs, site data and saved links in this Space will be removed.',
+                  tr('spaces.confirmTitle', { name: s.name }),
+                  tr('spaces.confirmText'),
                   () => {
                     state.spaces.splice(state.spaces.indexOf(s), 1);
                     if (state.active === s.id) selectSpace(state.spaces[0]);
@@ -204,7 +206,7 @@ function Appearance() {
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <button className="chip" onClick={() => modal('Theme')}>
           <Plus size={17} />
-          Custom theme
+          {tr('app.customTheme')}
         </button>
         <button
           className="chip"
@@ -234,8 +236,8 @@ function Appearance() {
           </button>
         )}
       </div>
-      <Range obj={s} name="brightness" label="Brightness" min={40} max={140} />
-      <Checkbox obj={s} name="dark" label="Dark appearance" />
+      <Range obj={s} name="brightness" label={tr('app.brightness')} min={40} max={140} />
+      <Checkbox obj={s} name="dark" label={tr('app.dark')} />
     </>
   );
 }
@@ -345,9 +347,9 @@ function Library() {
         count++;
       }
       update();
-      toast(count + ' links imported');
+      toast(tr('lib.imported', { n: count }));
     } catch {
-      toast('Could not read the bookmark file.');
+      toast(tr('lib.importErr'));
     }
   }
   return (
@@ -363,29 +365,31 @@ function Library() {
               update(false);
             }}
           >
-            {c}
+            {tr('cat.' + c)}
           </button>
         ))}
       </div>
       <div className="row">
         <button className="primary" onClick={() => modal('Bookmark', { category: ui.category })}>
           <Plus size={15} />
-          Link
+          {tr('lib.link')}
         </button>
         <select value={sort} onChange={(e) => set(e.target.value)}>
           {['Manual', 'Name', 'Newest'].map((o) => (
-            <option key={o}>{o}</option>
+            <option key={o} value={o}>
+              {tr('lib.sort' + o)}
+            </option>
           ))}
         </select>
         <div className="grow" />
         <button className="chip" onClick={importLinks}>
-          Import
+          {tr('common.import')}
         </button>
         <button className="chip" onClick={() => api('export', s.library)}>
-          Export
+          {tr('common.export')}
         </button>
       </div>
-      {!list.length && <p>No links here yet. Use the star on a page to save it.</p>}
+      {!list.length && <p>{tr('lib.empty')}</p>}
       {[...new Set(list.map((l) => l.group || ''))].map((g) => (
         <div key={g}>
           {g && <h3>{g}</h3>}
@@ -394,11 +398,11 @@ function Library() {
             .map((l) => (
               <div className="row line" key={l.id} {...drag(s.library, l, () => set('Manual'))}>
                 <Visit l={l} />
-                <Btn label="Edit" onClick={() => modal('Bookmark', l)}>
+                <Btn label={tr('common.edit')} onClick={() => modal('Bookmark', l)}>
                   <Pencil size={16} />
                 </Btn>
                 <Btn
-                  label="Delete"
+                  label={tr('common.delete')}
                   onClick={() => {
                     s.library.splice(s.library.indexOf(l), 1);
                     update();
@@ -410,7 +414,7 @@ function Library() {
             ))}
         </div>
       ))}
-      <small>Saved Pages stores page links. Use the browser menu to save an offline copy.</small>
+      <small>{tr('lib.hint')}</small>
     </>
   );
 }
@@ -439,9 +443,9 @@ function History() {
   return (
     <>
       <Filter />
-      <div className="row">
+      <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
         <input
-          aria-label="Date"
+          aria-label={tr('hist.date')}
           className="field"
           type="date"
           value={date}
@@ -449,20 +453,39 @@ function History() {
         />
         <button
           className="chip"
+          onClick={() => {
+            const cutoff = Date.now() - 3600000;
+            s.history = s.history.filter((l) => (l.time || 0) < cutoff);
+            update();
+          }}
+        >
+          {tr('hist.clearHour')}
+        </button>
+        <button
+          className="chip"
+          onClick={() => {
+            s.history = s.history.filter((l) => (l.time || 0) < now);
+            update();
+          }}
+        >
+          {tr('hist.clearToday')}
+        </button>
+        <button
+          className="chip"
           onClick={() =>
             confirm(
-              'Clear history?',
-              'All visits in ' + s.name + ' will be removed.',
+              tr('hist.confirmTitle'),
+              tr('hist.confirmText', { space: s.name }),
               () => (s.history = []),
-              'Clear',
+              tr('common.clear'),
             )
           }
         >
-          Clear history
+          {tr('hist.clear')}
         </button>
       </div>
-      {!list.length && <p>No visits to show.</p>}
-      {['Today', 'Yesterday', 'Last 7 days', 'Older'].map((g, i) => {
+      {!list.length && <p>{tr('hist.empty')}</p>}
+      {[tr('hist.today'), tr('hist.yesterday'), tr('hist.week'), tr('hist.older')].map((g, i) => {
         let visits = list.filter(
           ({ time: t }) => (t! >= now ? 0 : t! >= prev ? 1 : t! >= week ? 2 : 3) === i,
         );
@@ -473,7 +496,7 @@ function History() {
               <div key={l.id} className="row line">
                 <Visit l={l} meta={' · ' + new Date(l.time!).toLocaleString(state.locale)} />
                 <Btn
-                  label="Forget visit"
+                  label={tr('hist.forget')}
                   onClick={() => {
                     s.history.splice(s.history.indexOf(l), 1);
                     update();
@@ -509,7 +532,7 @@ function Downloads() {
               </div>
               <small className="cut">
                 {d.type} · {size(d.received)} {pending && d.total > 0 ? ' / ' + size(d.total) : ''} ·{' '}
-                {d.status}
+                {d.paused ? tr('dl.paused') : tr('dl.' + d.status) !== 'dl.' + d.status ? tr('dl.' + d.status) : d.status}
               </small>
               {pending ? (
                 <progress value={d.total ? d.received : undefined} max={d.total || 1} />
@@ -517,24 +540,32 @@ function Downloads() {
                 <small>{new Date(d.time).toLocaleString(state.locale)}</small>
               )}
             </div>
+            {pending && (
+              <Btn
+                label={d.paused ? tr('dl.resume') : tr('dl.pause')}
+                onClick={() => action(d.paused ? 'resume' : 'pause')}
+              >
+                {d.paused ? <Play size={16} /> : <Pause size={16} />}
+              </Btn>
+            )}
             {complete ? (
               <>
-                <Btn label="Open file" onClick={() => action('open')}>
+                <Btn label={tr('dl.open')} onClick={() => action('open')}>
                   <FolderOpen size={17} />
                 </Btn>
-                <Btn label="Show in folder" onClick={() => action('show')}>
+                <Btn label={tr('dl.show')} onClick={() => action('show')}>
                   <Search size={17} />
                 </Btn>
               </>
             ) : (
               !pending && (
-                <Btn label="Retry" onClick={() => action('retry')}>
+                <Btn label={tr('dl.retry')} onClick={() => action('retry')}>
                   <RotateCw size={17} />
                 </Btn>
               )
             )}
             <Btn
-              label={pending ? 'Cancel' : 'Remove'}
+              label={pending ? tr('dl.cancel') : tr('dl.remove')}
               onClick={() => action(pending ? 'cancel' : 'remove')}
             >
               <X size={16} />
@@ -557,36 +588,36 @@ function Vault() {
   return (
     <>
       <Private />
-      <Checkbox name="cookies" label="Keep cookies between sessions" />
+      <Checkbox name="cookies" label={tr('vault.keepCookies')} />
       <button
         className="entry"
         onClick={() =>
           confirm(
-            'Clear site data?',
-            'This signs you out of websites in ' + s.name + '.',
+            tr('vault.clearTitle'),
+            tr('vault.clearText', { space: s.name }),
             async () => {
               await api('clear', s.id);
               set([]);
             },
-            'Clear',
+            tr('common.clear'),
           )
         }
       >
-        Clear cookies, storage and cache ({sites.length} domains with cookies)
+        {tr('vault.clearBtn', { n: sites.length })}
         <Trash2 size={16} />
       </button>
       <details>
-        <summary>Stored cookies by domain</summary>
+        <summary>{tr('vault.cookiesByDomain')}</summary>
         {sites.map((h) => (
           <small className="line cut" key={h}>
             {h}
           </small>
         ))}
       </details>
-      <h3>Site permissions</h3>
-      <p>Access is blocked by default. Allow permissions for HTTPS sites here, then reload the page.</p>
+      <h3>{tr('vault.permsTitle')}</h3>
+      <p>{tr('vault.permsHint')}</p>
       <select aria-label="Site" value={origin} onChange={(e) => site(e.target.value)}>
-        <option value="">Select a website</option>
+        <option value="">{tr('vault.selectSite')}</option>
         {Array.from(
           new Set(
             [
@@ -602,22 +633,20 @@ function Vault() {
         ))}
       </select>
       {origin && !origin.startsWith('https://') && (
-        <small>Only secure HTTPS origins can be granted permissions.</small>
+        <small>{tr('vault.httpsOnly')}</small>
       )}
       {origin.startsWith('https://') &&
-        perms.map((p, i) => (
+        perms.map((p) => (
           <Checkbox
             key={p}
             obj={s.permissions}
             name={origin + '|' + p}
-            label={
-              ['Camera and microphone', 'Notifications', 'Location', 'Clipboard read', 'Full screen'][i]
-            }
+            label={tr('vault.perm.' + p)}
           />
         ))}
-      <h3>Passwords</h3>
+      <h3>{tr('vault.passwords')}</h3>
       {ui.private ? (
-        <p>The password vault is unavailable in private windows.</p>
+        <p>{tr('vault.privateNote')}</p>
       ) : (
         <>
           <Checkbox name="remember" label={tr('set.remember')} />
@@ -634,10 +663,7 @@ function Vault() {
               {tr('vault.importCsv')}
             </button>
           </div>
-          <p>
-            Passwords are encrypted with Windows account protection. Copying places a password on your
-            system clipboard.
-          </p>
+          <p>{tr('vault.encNote')}</p>
           {ui.vault.map((v) => (
             <div key={v.id} className="row line">
               <LockKeyhole size={17} />
@@ -646,18 +672,18 @@ function Vault() {
                 <small className="cut">{v.name} · ••••••••</small>
               </div>
               <Btn
-                label="Copy password"
+                label={tr('vault.copyPass')}
                 onClick={async () => {
                   await api('credential', 'copy', v.id);
-                  toast('Password copied');
+                  toast(tr('vault.passCopied'));
                 }}
               >
                 <Copy size={17} />
               </Btn>
               <Btn
-                label="Delete password"
+                label={tr('vault.deletePass')}
                 onClick={() =>
-                  confirm('Delete password?', v.name + ' at ' + domain(v.url), async () => {
+                  confirm(tr('vault.deletePassTitle'), v.name + ' at ' + domain(v.url), async () => {
                     ui.vault = await api('credential', 'delete', v.id);
                   })
                 }
@@ -808,22 +834,24 @@ function Insights() {
   return (
     <>
       {ui.private ? (
-        <p>Private windows do not collect activity statistics.</p>
+        <p>{tr('ins.privateNote')}</p>
       ) : (
-        <Checkbox label="Collect local activity statistics" name="analytics" />
+        <Checkbox label={tr('set.analytics')} name="analytics" />
       )}
-      <h3>Today in {s.name}</h3>
+      <h3>{tr('ins.todayIn', { space: s.name })}</h3>
       <div className="row numbers">
         {[visits[6], Math.floor((data?.seconds || 0) / 60), data?.tabs || 0, data?.downloads || 0].map(
           (n, i) => (
             <div key={i}>
               {n}
-              <small>{['Visits', 'Minutes', 'New tabs', 'Downloads'][i]}</small>
+              <small>
+                {[tr('ins.visits'), tr('ins.minutes'), tr('ins.newTabs'), tr('ins.downloads')][i]}
+              </small>
             </div>
           ),
         )}
       </div>
-      <h3>Visits · Last seven days</h3>
+      <h3>{tr('ins.weekChart')}</h3>
       <div className="row chart">
         {days.map(({ d }, i) => (
           <div key={i}>
@@ -833,7 +861,7 @@ function Insights() {
           </div>
         ))}
       </div>
-      <h3>Most visited today</h3>
+      <h3>{tr('ins.mostVisited')}</h3>
       {Object.entries(data?.domains || {})
         .sort((a, b) => b[1] - a[1])
         .slice(0, 10)
@@ -845,9 +873,9 @@ function Insights() {
         ))}
       <button
         className="chip"
-        onClick={() => confirm('Clear statistics?', s.name, () => (s.usage = {}))}
+        onClick={() => confirm(tr('ins.clearTitle'), s.name, () => (s.usage = {}))}
       >
-        Clear statistics
+        {tr('ins.clear')}
       </button>
     </>
   );
@@ -863,16 +891,16 @@ function Tabs() {
             <button className="info grow" onClick={() => showTab(t)}>
               <Icon l={t} />
               <div className="grow cut">
-                {t.home ? 'New Tab' : t.name}
+                {t.home ? tr('tab.new') : t.name}
                 <small>
-                  {[t.pin ? 'Pinned' : '', t.group, domain(t.url)].filter(Boolean).join(' · ')}
+                  {[t.pin ? tr('tabs.pinned') : '', t.group, domain(t.url)].filter(Boolean).join(' · ')}
                 </small>
               </div>
             </button>
-            <Btn label="Tab options" onClick={(e: any) => tabMenu(e, t)}>
+            <Btn label={tr('tabs.options')} onClick={(e: any) => tabMenu(e, t)}>
               <Ellipsis size={15} />
             </Btn>
-            <Btn label="Close" onClick={() => close(t)}>
+            <Btn label={tr('common.close')} onClick={() => close(t)}>
               <X size={15} />
             </Btn>
           </div>
@@ -933,6 +961,16 @@ function Menu() {
             }}
           >
             {tr('panel.saveOffline')}
+            <FileDown size={17} />
+          </button>
+          <button
+            className="entry"
+            onClick={() => {
+              api('action', active().id, 'pdf');
+              panel('');
+            }}
+          >
+            {tr('act.pdf')}
             <FileDown size={17} />
           </button>
           <button
@@ -1019,7 +1057,9 @@ function Notes() {
         }}
       />
       <div className="row" style={{ gap: 8 }}>
-        <small className="grow">{state.notes.length} chars</small>
+        <small className="grow">
+          {state.notes.length} {tr('notes.chars')}
+        </small>
         <button
           className="chip"
           onClick={async () => {
@@ -1052,7 +1092,8 @@ function Shortcuts() {
     ['Ctrl / ⌘ + K', tr('pal.title')],
     ['Ctrl / ⌘ + F', tr('find.placeholder')],
     ['Ctrl / ⌘ + M', tr('tab.mute')],
-    ['Ctrl / ⌘ + +/-/0', 'Zoom'],
+    ['Ctrl / ⌘ + Shift + Z', tr('zen.title')],
+    ['Ctrl / ⌘ + +/-/0', tr('common.zoom')],
     ['Ctrl / ⌘ + 1..9', tr('sec.Tabs')],
     ['Shift + Esc', tr('sec.Tasks')],
     ['F12 / Ctrl+Shift+I', 'DevTools'],
@@ -1141,7 +1182,7 @@ function Apps() {
   );
 }
 function Brightness() {
-  return <Range name="brightness" label="Brightness" min={40} max={140} obj={current()} />;
+  return <Range name="brightness" label={tr('app.brightness')} min={40} max={140} obj={current()} />;
 }
 export function Panels() {
   if (!ui.panel) return null;

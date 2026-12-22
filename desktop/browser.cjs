@@ -3,6 +3,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const STALL_MS = 18000;
+const SEARCH_ENGINES = {
+  Google: 'https://www.google.com/search?q=%s',
+  Yandex: 'https://yandex.ru/search/?text=%s',
+  Bing: 'https://www.bing.com/search?q=%s',
+  DuckDuckGo: 'https://duckduckgo.com/?q=%s',
+  Brave: 'https://search.brave.com/search?q=%s',
+};
 
 function valid(u) {
   try {
@@ -22,6 +29,7 @@ function keys(ctx, wc) {
     if (mod && k.shift && key === 't') cmd = 'reopen';
     else if (mod && k.shift && key === 'n') cmd = 'n';
     else if (mod && k.shift && key === 'i') cmd = 'devtools';
+    else if (mod && k.shift && key === 'z') cmd = 'zen';
     else if (k.shift && key === 'escape') cmd = 'tasks';
     else if (mod && !k.alt && (key === '/' || key === '?')) cmd = 'shortcuts';
     else if (mod && !k.alt && ['l', 't', 'w', 'r', 'h', 'd', 'j', 'f', 'k', 'm', 'tab'].includes(key))
@@ -270,6 +278,16 @@ function makeView(ctx, sid, id, url, clean = false) {
       items.push({ label: 'Copy', click: () => wc.copy() });
       const sel = p.selectionText.trim().slice(0, 1500);
       if (sel) {
+        const snippet = sel.length > 32 ? sel.slice(0, 32) + '…' : sel;
+        items.push({
+          label: `Search "${snippet}"`,
+          click: () => {
+            const tmpl =
+              SEARCH_ENGINES[ctx.state?.engine] || ctx.state?.custom || SEARCH_ENGINES.Google;
+            const searchUrl = tmpl.replace('%s', encodeURIComponent(sel.slice(0, 300)));
+            if (valid(searchUrl)) ctx.send('open', { url: searchUrl, background: false });
+          },
+        });
         items.push({
           label: 'Translate selection',
           click: async () => {
@@ -303,11 +321,12 @@ function makeView(ctx, sid, id, url, clean = false) {
 
 function resize(ctx) {
   const [w, h] = ctx.win.getContentSize();
-  const availH = Math.max(h - 104, 1);
-  let xStart = ctx.rail || 72;
+  const top = ctx.zen ? 0 : 104;
+  const availH = Math.max(h - top, 1);
+  let xStart = ctx.zen ? 0 : ctx.rail || 72;
   if (ctx.sideView) {
     const sideW = Math.min(390, Math.max(260, Math.floor((w - xStart) * 0.42)));
-    ctx.sideView.setBounds({ x: xStart, y: 104, width: sideW, height: availH });
+    ctx.sideView.setBounds({ x: xStart, y: top, width: sideW, height: availH });
     xStart += sideW + 2;
   }
   if (!ctx.visible) return;
@@ -315,10 +334,10 @@ function resize(ctx) {
   if (ctx.splitView) {
     const leftW = Math.max(Math.floor(availW / 2) - 1, 1);
     const rightW = Math.max(availW - leftW - 2, 1);
-    ctx.visible.setBounds({ x: xStart, y: 104, width: leftW, height: availH });
-    ctx.splitView.setBounds({ x: xStart + leftW + 2, y: 104, width: rightW, height: availH });
+    ctx.visible.setBounds({ x: xStart, y: top, width: leftW, height: availH });
+    ctx.splitView.setBounds({ x: xStart + leftW + 2, y: top, width: rightW, height: availH });
   } else {
-    ctx.visible.setBounds({ x: xStart, y: 104, width: availW, height: availH });
+    ctx.visible.setBounds({ x: xStart, y: top, width: availW, height: availH });
   }
 }
 
@@ -376,7 +395,19 @@ function sidebar(ctx, sid, url, rail) {
   resize(ctx);
 }
 
-function show(ctx, sid, id, url, visible, rail, clean = false, splitId = '', splitUrl = '', splitClean = false) {
+function show(
+  ctx,
+  sid,
+  id,
+  url,
+  visible,
+  rail,
+  clean = false,
+  splitId = '',
+  splitUrl = '',
+  splitClean = false,
+  zen = false,
+) {
   const space = ctx.state.spaces.find((s) => s.id === sid);
   if (!space?.tabs.some((t) => t.id === id)) return;
   const existing = ctx.views.get(id);
@@ -436,6 +467,7 @@ function show(ctx, sid, id, url, visible, rail, clean = false, splitId = '', spl
   }
 
   ctx.rail = Math.max(56, Math.min(360, Number(rail) || 72));
+  ctx.zen = !!zen;
   resize(ctx);
 }
 
@@ -562,6 +594,22 @@ async function action(ctx, id, cmd, arg) {
       })()`,
       true,
     );
+  } else if (cmd === 'pdf') {
+    const { filePath } = await dialog.showSaveDialog(ctx.win, {
+      defaultPath: path.join(app.getPath('downloads'), 'Page.pdf'),
+      filters: [{ name: 'PDF Document', extensions: ['pdf'] }],
+    });
+    if (filePath) {
+      try {
+        const data = await wc.printToPDF({ printBackground: true });
+        fs.writeFileSync(filePath, data);
+        ctx.send('toast', 'PDF saved');
+        return true;
+      } catch {
+        ctx.send('toast', 'Could not save PDF.');
+      }
+    }
+    return false;
   } else if (cmd === 'save') {
     const { filePath } = await dialog.showSaveDialog(ctx.win, {
       defaultPath: path.join(app.getPath('downloads'), 'Page.mhtml'),

@@ -349,6 +349,7 @@ function download(ctx, sid, item) {
     type: item.getMimeType(),
     time: Date.now(),
     status: 'progressing',
+    paused: false,
     total: item.getTotalBytes(),
     received: 0,
   };
@@ -366,10 +367,12 @@ function download(ctx, sid, item) {
   item.on('updated', () => {
     d.received = item.getReceivedBytes();
     d.total = item.getTotalBytes();
+    d.paused = item.isPaused();
     notify();
   });
   item.once('done', (_, status) => {
     d.status = status;
+    d.paused = false;
     d.received = item.getReceivedBytes();
     d.path = item.getSavePath();
     ctx.items.delete(id);
@@ -383,6 +386,22 @@ async function control(ctx, cmd, id) {
   const d = ctx.downloads.find((v) => v.id === id);
   if (!d) return;
   if (cmd === 'cancel') ctx.items.get(id)?.cancel();
+  if (cmd === 'pause') {
+    const it = ctx.items.get(id);
+    if (it && !it.isPaused()) {
+      it.pause();
+      d.paused = true;
+      ctx.send('downloads', ctx.downloads);
+    }
+  }
+  if (cmd === 'resume') {
+    const it = ctx.items.get(id);
+    if (it && it.canResume()) {
+      it.resume();
+      d.paused = false;
+      ctx.send('downloads', ctx.downloads);
+    }
+  }
   if (cmd === 'retry') {
     if (!valid(d.url) || !ctx.state.spaces.some((s) => s.id === d.sid))
       return 'Open the original page to try this download again.';
@@ -995,6 +1014,118 @@ async function backupProfile(ctx, cmd) {
   throw Error('Unsupported backup command');
 }
 
+async function syncProfile(ctx, cmd, arg) {
+  if (ctx.private) throw Error('Unavailable in private mode');
+  const tokenPath = path.join(app.getPath('userData'), 'sync-token.bin');
+  const getStatus = () => ({
+    connected: fs.existsSync(tokenPath),
+    gistId: ctx.state?.syncGistId || '',
+    lastSync: ctx.state?.syncLastAt || 0,
+  });
+  if (cmd === 'status') return getStatus();
+  if (cmd === 'clearToken') {
+    try {
+      if (fs.existsSync(tokenPath)) fs.unlinkSync(tokenPath);
+    } catch {}
+    if (ctx.state) {
+      ctx.state.syncGistId = '';
+      ctx.state.syncLastAt = 0;
+    }
+    return getStatus();
+  }
+  if (cmd === 'saveToken') {
+    const token = String(arg?.token || '').trim();
+    if (!token || token.length < 10) throw Error('Invalid token');
+    if (!(await safeStorage.isAsyncEncryptionAvailable())) throw Error('OS encryption unavailable');
+    const enc = await safeStorage.encryptStringAsync(token);
+    fs.writeFileSync(tokenPath, enc);
+    if (ctx.state && typeof arg?.gistId === 'string') {
+      ctx.state.syncGistId = arg.gistId.trim();
+    }
+    return getStatus();
+  }
+  if (!fs.existsSync(tokenPath)) throw Error('Not connected');
+  if (!(await safeStorage.isAsyncEncryptionAvailable())) throw Error('OS encryption unavailable');
+  const raw = fs.readFileSync(tokenPath);
+  const token = (await safeStorage.decryptStringAsync(raw)).result;
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'Cirra/' + app.getVersion(),
+    'Content-Type': 'application/json',
+  };
+  let gistId = String(arg?.gistId || ctx.state?.syncGistId || '').trim();
+  if (cmd === 'push') {
+    const payload = {
+      format: 'cirra-sync',
+      version: app.getVersion(),
+      syncedAt: Date.now(),
+      state: ctx.state,
+    };
+    const body = JSON.stringify({
+      description: 'Cirra Browser Profile Sync',
+      public: false,
+      files: {
+        'cirra-sync.json': { content: JSON.stringify(payload) },
+      },
+    });
+    const url = gistId ? `https://api.github.com/gists/${encodeURIComponent(gistId)}` : 'https://api.github.com/gists';
+    const res = await net.fetch(url, {
+      method: gistId ? 'PATCH' : 'POST',
+      headers,
+      body,
+      credentials: 'omit',
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) throw Error(`GitHub API ${res.status}`);
+    const data = await res.json();
+    const nextGistId = String(data.id || gistId);
+    const lastSync = Date.now();
+    if (ctx.state) {
+      ctx.state.syncGistId = nextGistId;
+      ctx.state.syncLastAt = lastSync;
+      write('profile', ctx.state).catch(() => {});
+    }
+    return { ok: true, gistId: nextGistId, lastSync };
+  }
+  if (cmd === 'pull') {
+    if (!gistId) {
+      const listRes = await net.fetch('https://api.github.com/gists?per_page=30', {
+        headers,
+        credentials: 'omit',
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!listRes.ok) throw Error(`GitHub API ${listRes.status}`);
+      const gists = await listRes.json();
+      const found = Array.isArray(gists) ? gists.find((g) => g?.files?.['cirra-sync.json']) : null;
+      if (!found?.id) throw Error('No Cirra sync gist found');
+      gistId = String(found.id);
+    }
+    const res = await net.fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
+      headers,
+      credentials: 'omit',
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) throw Error(`GitHub API ${res.status}`);
+    const data = await res.json();
+    const file = data?.files?.['cirra-sync.json'];
+    if (!file) throw Error('cirra-sync.json missing in gist');
+    const content = file.truncated && file.raw_url
+      ? await (await net.fetch(file.raw_url, { headers, credentials: 'omit', signal: AbortSignal.timeout(15000) })).text()
+      : String(file.content || '');
+    const parsed = JSON.parse(content);
+    const nextState = parsed?.state || parsed;
+    if (!nextState || !Array.isArray(nextState.spaces) || !nextState.spaces.length) {
+      throw Error('Invalid synced profile');
+    }
+    const lastSync = Date.now();
+    nextState.syncGistId = gistId;
+    nextState.syncLastAt = lastSync;
+    return { ok: true, gistId, lastSync, state: nextState };
+  }
+  throw Error('Unknown sync command');
+}
+
 module.exports = {
   getSession,
   getCleanSession,
@@ -1018,5 +1149,6 @@ module.exports = {
   translate,
   pickWallpaper,
   backupProfile,
+  syncProfile,
   bookmarks,
 };

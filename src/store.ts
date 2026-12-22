@@ -143,6 +143,8 @@ export const state = {
   background: false,
   remember: true,
   cookies: true,
+  syncGistId: '',
+  syncLastAt: 0,
   customThemes: [] as { name: string; base: number; tint: string; accent: string }[],
 };
 export type Section =
@@ -187,6 +189,8 @@ export const ui = {
   importBannerHidden: false,
   updateBannerHidden: false,
   palette: false,
+  qr: false,
+  zen: false,
   find: { open: false, text: '' },
   splitTabId: '',
   closedTabs: [] as Array<{ spaceId: string; url: string; name: string; icon?: string }>,
@@ -252,6 +256,7 @@ export function dismiss() {
   ui.panel = '';
   ui.focus = false;
   ui.palette = false;
+  ui.qr = false;
   ui.filter = '';
 }
 export function panel(p: typeof ui.panel) {

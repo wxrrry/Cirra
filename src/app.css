@@ -1594,3 +1594,54 @@ main {
   color: #fff;
   padding: 12px 0;
 }
+
+/* 2.0 Zen Mode & Local QR Code Popover */
+.zen main {
+  left: 0;
+  top: 0;
+}
+.zen-exit {
+  position: fixed;
+  top: 14px;
+  right: 16px;
+  z-index: 15;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #14201fcc;
+  border: 1px solid #ffffff26;
+  color: var(--text);
+  font-size: 12px;
+  opacity: 0.35;
+  transition: opacity var(--speed), background var(--speed);
+  backdrop-filter: blur(16px);
+}
+.zen-exit:hover {
+  opacity: 1;
+  background: #1c2c2b;
+}
+.qr-card {
+  width: min(300px, 88vw);
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 22px;
+  padding: 18px;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(32px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.qr-box {
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 12px;
+  display: grid;
+  place-items: center;
+}
+.qr-box svg {
+  display: block;
+  width: 210px;
+  height: 210px;
+  shape-rendering: crispEdges;
+}

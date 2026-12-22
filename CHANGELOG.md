@@ -1,5 +1,15 @@
 # Changes / Изменения
 
+## 2.0.0
+
+- **100% Russian Localization**: translated every remaining panel (`Spaces`, `Appearance`, `Library`, `History`, `Downloads`, `Vault`, `Insights`, `Tabs`, `Brightness`, `Memory`, `Shortcuts`, `Notes`).
+- **Zen Mode (`Ctrl/⌘ + Shift + Z`)**: hides sidebar, tabs, and top header so web pages use 100% of the window; press `Esc` or click the floating exit pill to return.
+- **Local QR Code Generator**: pure-TypeScript SVG QR code popover right in the address bar (zero external API calls, zero dependencies, scans cleanly with phone cameras).
+- **Cloud Profile Sync (Private GitHub Gist)**: sync Spaces, bookmarks, notes, and settings between Windows and Mac. PAT is encrypted locally via OS `safeStorage` (`sync-token.bin`) and never saved in `profile.json`.
+- **Save Page as PDF** (`printToPDF`), **Right-click "Search selected text"** using the active search engine, **Download Pause/Resume** with live toolbar progress badge, and **History Clear by Time Range** (Last hour / Today / All).
+
+**100% русская локализация** всех оставшихся панелей (`Пространства`, `Оформление`, `Библиотека`, `История`, `Загрузки`, `Хранилище`, `Статистика`, `Вкладки`, `Яркость`, `Память`, `Горячие клавиши`, `Заметки`). **Дзен-режим** (`Ctrl/⌘+Shift+Z`) на весь экран с выходом по `Esc`, **локальный QR-код** текущей страницы прямо в адресной строке (чистый SVG без внешних запросов), **облачная синхронизация через приватный GitHub Gist** (Windows ↔ Mac, токен шифруется через `safeStorage`), **Сохранить как PDF**, поиск выделенного текста через ПКМ, **пауза/продолжение загрузок** с индикатором прогресса на панели и **очистка истории за час / за сегодня / всю**.
+
 ## 1.8.0
 
 - **Sidebar Web Panels** (`Apps`): pin Telegram, ChatGPT, Spotify, Discord, or any custom web app to open in a slide-out side panel next to the active tab (completely unloaded from RAM when closed).

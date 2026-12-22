@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { appShortVersion, appVersion, state, current, engines, web, update, toast, ui, api } from './store';
 import { Memory, Windows } from './system';
 import { Jump, Private } from './panels';
@@ -82,6 +82,141 @@ function AddressSetting({ custom = false }) {
     </form>
   );
 }
+function CloudSync() {
+  const [status, setStatus] = useState<{ connected: boolean; gistId: string; lastSync: number }>({
+    connected: false,
+    gistId: state.syncGistId || '',
+    lastSync: state.syncLastAt || 0,
+  });
+  const [token, setToken] = useState('');
+  const [gistId, setGistId] = useState(state.syncGistId || '');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api('sync', 'status')
+      .then((res) => {
+        if (res) {
+          setStatus(res);
+          if (res.gistId) setGistId(res.gistId);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const errMsg = (e: unknown) => String(e).split('Error: ').pop() || 'Error';
+
+  return (
+    <div className="ext-card" style={{ gap: 8 }}>
+      <strong>{tr('sync.title')}</strong>
+      <small>{tr('sync.desc')}</small>
+      {!status.connected ? (
+        <>
+          <input
+            className="field"
+            type="password"
+            placeholder={tr('sync.tokenPlaceholder')}
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+          />
+          <div className="row" style={{ gap: 8 }}>
+            <input
+              className="field grow"
+              placeholder={tr('sync.gistPlaceholder')}
+              value={gistId}
+              onChange={(e) => setGistId(e.target.value)}
+            />
+            <button
+              className="primary"
+              disabled={busy || token.trim().length < 10}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  const res = await api('sync', 'saveToken', { token: token.trim(), gistId: gistId.trim() });
+                  setStatus(res);
+                  setToken('');
+                  toast(tr('sync.connected'));
+                  update(false);
+                } catch (e) {
+                  toast(`${tr('sync.err')} ${errMsg(e)}`);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {tr('sync.connect')}
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          {status.gistId && <small className="cut">Gist: {status.gistId}</small>}
+          {status.lastSync > 0 && (
+            <small>{tr('sync.lastSync', { time: new Date(status.lastSync).toLocaleString(state.locale) })}</small>
+          )}
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  const res = await api('sync', 'push', { gistId: status.gistId });
+                  state.syncGistId = res.gistId;
+                  state.syncLastAt = res.lastSync;
+                  setStatus({ connected: true, gistId: res.gistId, lastSync: res.lastSync });
+                  toast(tr('sync.pushed'));
+                  update();
+                } catch (e) {
+                  toast(`${tr('sync.err')} ${errMsg(e)}`);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {tr('sync.push')}
+            </button>
+            <button
+              className="chip"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  const res = await api('sync', 'pull', { gistId: status.gistId });
+                  if (res?.state) {
+                    Object.assign(state, res.state);
+                    setStatus({ connected: true, gistId: res.gistId, lastSync: res.lastSync });
+                    toast(tr('sync.pulled'));
+                    update();
+                  }
+                } catch (e) {
+                  toast(`${tr('sync.err')} ${errMsg(e)}`);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {tr('sync.pull')}
+            </button>
+            <button
+              className="chip"
+              disabled={busy}
+              onClick={async () => {
+                const res = await api('sync', 'clearToken');
+                state.syncGistId = '';
+                state.syncLastAt = 0;
+                setGistId('');
+                setStatus(res);
+                update();
+              }}
+            >
+              {tr('sync.disconnect')}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 export function Preferences() {
   const [page, set] = useState('General');
   const [checking, setChecking] = useState(false);
@@ -150,38 +285,41 @@ export function Preferences() {
           />
           <Checkbox name="h12" label={tr('set.h12')} />
           {!ui.private && (
-            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-              <button
-                className="chip"
-                onClick={async () => {
-                  try {
-                    const res = await api('backup', 'export');
-                    if (res?.exported) toast(tr('set.backupSaved'));
-                  } catch (e) {
-                    toast(String(e).split('Error: ').pop() || 'Error');
-                  }
-                }}
-              >
-                {tr('set.backupExport')}
-              </button>
-              <button
-                className="chip"
-                onClick={async () => {
-                  try {
-                    const res = await api('backup', 'import');
-                    if (res?.imported && res.state) {
-                      Object.assign(state, res.state);
-                      update();
-                      toast(tr('set.backupLoaded'));
+            <>
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  className="chip"
+                  onClick={async () => {
+                    try {
+                      const res = await api('backup', 'export');
+                      if (res?.exported) toast(tr('set.backupSaved'));
+                    } catch (e) {
+                      toast(String(e).split('Error: ').pop() || 'Error');
                     }
-                  } catch (e) {
-                    toast(String(e).split('Error: ').pop() || 'Error');
-                  }
-                }}
-              >
-                {tr('set.backupImport')}
-              </button>
-            </div>
+                  }}
+                >
+                  {tr('set.backupExport')}
+                </button>
+                <button
+                  className="chip"
+                  onClick={async () => {
+                    try {
+                      const res = await api('backup', 'import');
+                      if (res?.imported && res.state) {
+                        Object.assign(state, res.state);
+                        update();
+                        toast(tr('set.backupLoaded'));
+                      }
+                    } catch (e) {
+                      toast(String(e).split('Error: ').pop() || 'Error');
+                    }
+                  }}
+                >
+                  {tr('set.backupImport')}
+                </button>
+              </div>
+              <CloudSync />
+            </>
           )}
           <Jump to="Spaces" label={tr('sec.Spaces')} />
           <p>

@@ -124,6 +124,12 @@ export function Palette() {
               run: () => api('action', active().id, 'screenshot', 'save'),
             },
             {
+              id: 'cmd-pdf',
+              label: tr('act.pdf'),
+              icon: Download,
+              run: () => api('action', active().id, 'pdf'),
+            },
+            {
               id: 'cmd-devtools',
               label: tr('pal.devtools'),
               sub: 'F12',
@@ -132,6 +138,16 @@ export function Palette() {
             },
           ]
         : []),
+      {
+        id: 'cmd-zen',
+        label: tr('zen.title'),
+        sub: 'Ctrl/⌘ + Shift + Z',
+        icon: Columns2,
+        run: () => {
+          ui.zen = !ui.zen;
+          update(false);
+        },
+      },
       {
         id: 'cmd-purge',
         label: tr('mem.purge'),

@@ -36,6 +36,7 @@ import {
   LayoutGrid,
   NotebookPen,
   Timer,
+  QrCode,
 } from 'lucide-react';
 import {
   active,
@@ -325,6 +326,15 @@ function Address() {
                   <PictureInPicture2 size={16} />
                 </Btn>
                 <Btn
+                  label={tr('qr.show')}
+                  onClick={() => {
+                    ui.qr = !ui.qr;
+                    update(false);
+                  }}
+                >
+                  <QrCode size={16} color={ui.qr ? '#d7c9a6' : undefined} />
+                </Btn>
+                <Btn
                   label={shieldOn ? tr('shield.on', { n: blocked }) : tr('shield.off')}
                   onClick={() => toggleShieldSite(host)}
                 >
@@ -586,6 +596,25 @@ export function Toolbar() {
           <House size={21} />
         </Btn>
         <Address />
+        {(() => {
+          const activeDls = ui.downloads.filter((d) => d.status === 'progressing');
+          if (!activeDls.length) return null;
+          const total = activeDls.reduce((acc, d) => acc + (d.total || 0), 0);
+          const got = activeDls.reduce((acc, d) => acc + (d.received || 0), 0);
+          const pct = total > 0 ? Math.min(99, Math.floor((got * 100) / total)) : -1;
+          return (
+            <button
+              type="button"
+              className="addr-pill row"
+              style={{ gap: 4, flexShrink: 0 }}
+              title={tr('sec.Downloads')}
+              onClick={() => panel('Downloads')}
+            >
+              <Download size={13} />
+              <span>{pct >= 0 ? pct + '%' : activeDls.length}</span>
+            </button>
+          );
+        })()}
         {!ui.private &&
           ui.extensions
             .filter((e) => e.space === s.id && e.enabled && e.pinned)

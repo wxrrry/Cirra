@@ -253,6 +253,48 @@ let app;
   }
   console.log('PASS tracking URL stripper, Task Manager & Notes/Focus/Apps panels');
 
+  // 11. Verify v2.0: 100% RU localization (History/Downloads/Memory), Gist sync status IPC, local QR popover & Zen Mode
+  await p.locator('[aria-label="История"]:visible').first().click();
+  await p.getByRole('button', { name: 'За час' }).waitFor({ state: 'visible' });
+  await p.getByRole('button', { name: 'За сегодня' }).waitFor({ state: 'visible' });
+  await p.getByRole('button', { name: 'Очистить историю' }).waitFor({ state: 'visible' });
+  await p.locator('[aria-label="Закрыть панель"]').click();
+
+  await p.locator('[aria-label="Загрузки"]:visible').first().click();
+  await p.getByText('Здесь будут отображаться загруженные файлы.').waitFor({ state: 'visible' });
+  await p.locator('[aria-label="Закрыть панель"]').click();
+
+  await p.locator('[aria-label="Настройки"]:visible').first().click();
+  await p.getByRole('button', { name: 'Производительность' }).click();
+  await p.getByText('Экономия памяти').waitFor({ state: 'visible' });
+  await p.getByRole('button', { name: 'Усыпить неактивные вкладки' }).waitFor({ state: 'visible' });
+  await p.locator('[aria-label="Закрыть панель"]').click();
+
+  const syncStatus = await p.evaluate(() => window.cirra.call('sync', 'status'));
+  assert.equal(syncStatus.connected, false);
+  assert.equal(syncStatus.gistId, '');
+  assert.equal(syncStatus.lastSync, 0);
+
+  // Switch back to the loaded web tab to verify QR popover
+  await p.locator('.tab').nth(1).click();
+  await p.waitForTimeout(200);
+  await p.locator('[aria-label="QR-код страницы"]').waitFor({ state: 'visible' });
+  await p.locator('[aria-label="QR-код страницы"]').click();
+  await p.locator('.qr-box svg').waitFor({ state: 'visible' });
+  const qrRects = await p.locator('.qr-box svg rect').count();
+  assert.ok(qrRects > 100, 'Expected real QR code modules in SVG, got ' + qrRects);
+  await p.keyboard.press('Escape');
+  await p.locator('.qr-card').waitFor({ state: 'hidden' });
+
+  // Verify Zen Mode toggle via Command Palette and exit with Escape
+  await p.locator('[aria-label*="Командная палитра"]').click();
+  await p.locator('.palette').waitFor({ state: 'visible' });
+  await p.getByRole('button', { name: /Дзен-режим/ }).click();
+  await p.locator('.zen-exit').waitFor({ state: 'visible' });
+  await p.keyboard.press('Escape');
+  await p.locator('.zen-exit').waitFor({ state: 'hidden' });
+  console.log('PASS v2.0 RU localization, sync status IPC, local QR popover & Zen Mode');
+
   console.log('ALL IMPROVEMENTS TESTS PASSED');
 })()
   .catch((e) => {
