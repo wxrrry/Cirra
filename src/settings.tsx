@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { state, current, engines, web, update, toast, ui, api } from './store';
+import { appShortVersion, appVersion, state, current, engines, web, update, toast, ui, api } from './store';
 import { Memory, Windows } from './system';
 import { Jump, Private } from './panels';
 import { t as tr } from './i18n';
@@ -123,7 +123,7 @@ export function Preferences() {
               <Jump to="Import" label={tr('set.importBrowser')} />
               <button className="entry" disabled={checking} onClick={checkForUpdates}>
                 {checking ? tr('set.checkingUpdates') : tr('set.checkUpdates')}
-                <small>v1.6.0</small>
+                <small>v{appVersion}</small>
               </button>
             </>
           )}
@@ -151,7 +151,7 @@ export function Preferences() {
           <Checkbox name="h12" label={tr('set.h12')} />
           <Jump to="Spaces" label={tr('sec.Spaces')} />
           <p>
-            Cirra 1.6 · {ui.private ? tr('nav.private') : current().name}
+            Cirra {appShortVersion} · {ui.private ? tr('nav.private') : current().name}
           </p>
         </>
       ) : page === 'Appearance' ? (

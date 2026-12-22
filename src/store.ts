@@ -1,4 +1,7 @@
 import { useSyncExternalStore } from 'react';
+declare const __APP_VERSION__: string;
+export const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.6.0';
+export const appShortVersion = appVersion.split('.').slice(0, 2).join('.');
 export const id = () => crypto.randomUUID() as string;
 export const themes = ['Cloudscape', 'Obsidian', 'Dune', 'Abyss', 'Mono', 'Forest'];
 export const accents = ['#d7c9a6', '#bec6d9', '#ffcea0', '#87d5d3', '#e4e4e4', '#bfdbab'];

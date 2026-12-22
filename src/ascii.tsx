@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { state, ui, update } from './store';
+import { appShortVersion, state, ui, update } from './store';
 import { orbit } from './orbit';
 const pad = (n: number) => String(n).padStart(2, '0');
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
@@ -211,7 +211,7 @@ export function Startup() {
   }, [show]);
   return show ? (
     <div className="startup">
-      <div>+ &nbsp; &nbsp; 1 . 1 &nbsp; &nbsp; +</div>
+      <div>+ &nbsp; &nbsp; {appShortVersion.split('').join(' ')} &nbsp; &nbsp; +</div>
       <canvas width={840} height={840} ref={ref} />
       <img className="bootbrand" alt="cirra" src="assets/cirra.svg" />
     </div>

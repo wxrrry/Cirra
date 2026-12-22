@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   api,
+  appShortVersion,
   current,
   drag,
   engines,
@@ -250,7 +251,7 @@ export function Home() {
             {tr('home.atmospheric')}
             <small>
               <i className="dot" />
-              {allThemes()[s.theme]} v1.6
+              {allThemes()[s.theme]} v{appShortVersion}
             </small>
           </div>
         </button>

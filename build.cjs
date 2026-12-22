@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
+const { version } = JSON.parse(fs.readFileSync('package.json', 'utf8'));
 
 if (process.platform === 'win32') {
   try {
@@ -18,7 +19,10 @@ require('esbuild').buildSync({
   minify: true,
   outdir: 'dist',
   loader: { '.woff2': 'file' },
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: {
+    'process.env.NODE_ENV': '"production"',
+    __APP_VERSION__: JSON.stringify(version),
+  },
 });
 fs.copyFileSync('src/index.html', 'dist/index.html');
 fs.cpSync('assets', 'dist/assets', { recursive: true });
