@@ -1,0 +1,16 @@
+node_modules/
+dist/
+release/
+target/
+profile-*/
+bundle-*/
+*.log
+*.exe
+*.zip
+*.tmp
+/*.png
+.env*
+.DS_Store
+Thumbs.db
+*.dmp
+coverage/

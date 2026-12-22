@@ -22,9 +22,10 @@ async function pack() {
       OriginalFilename: 'Cirra.exe',
       InternalName: 'Cirra',
     },
-    'product-version': '1.0.0',
-    'file-version': '1.0.0',
+    'product-version': '1.1.0',
+    'file-version': '1.1.0',
   });
+  fs.copyFileSync('native/target/release/cirra-core.exe', path.join(out, 'resources', 'cirra-core.exe'));
   await createPackage(stage, path.join(out, 'resources', 'app.asar'));
   const notices = [
     'react',
@@ -45,7 +46,27 @@ async function pack() {
     )
     .join('\n\n');
   fs.writeFileSync(path.join(out, 'Third-party notices.txt'), notices);
-  fs.copyFileSync('README.md', path.join(out, 'README.md'));
+  for (let f of [
+    'README.md',
+    'README.ru.md',
+    'LICENSE',
+    'BRAND.md',
+    'GUIDE.md',
+    'CHANGELOG.md',
+    'CONTRIBUTING.md',
+    'SECURITY.md',
+  ])
+    if (fs.existsSync(f)) fs.copyFileSync(f, path.join(out, f));
+  fs.mkdirSync(path.join(out, 'docs'), { recursive: true });
+  for (const f of [
+    'banner.png',
+    'home.png',
+    'night.png',
+    'startup.png',
+    'performance.md',
+    'architecture.md',
+  ])
+    if (fs.existsSync('docs/' + f)) fs.copyFileSync('docs/' + f, path.join(out, 'docs', f));
   console.log('Packaged', exe);
 }
 pack().catch((e) => {

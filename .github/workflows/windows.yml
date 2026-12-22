@@ -1,0 +1,30 @@
+name: Windows
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: rustup toolchain install stable --profile minimal --component rustfmt
+      - run: rustup default stable
+      - run: cargo fmt --manifest-path native/Cargo.toml -- --check
+      - run: cargo test --locked --manifest-path native/Cargo.toml
+      - run: npm ci
+      - run: npm run package
+      - name: Check packaged files
+        shell: pwsh
+        run: |
+          foreach ($item in 'Cirra.exe', 'resources/app.asar', 'resources/cirra-core.exe') {
+            if (!(Test-Path "release/Cirra/$item")) { throw "Missing $item" }
+          }

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { state, current, engines, web, update, toast, ui, api } from './store';
+import { Memory, Windows } from './system';
 import { Jump, Private } from './panels';
 type Props = { obj?: any; name: string; label: string };
 export function Checkbox({ obj = state, name, label }: Props) {
@@ -85,14 +86,22 @@ export function Preferences() {
   return (
     <>
       <div className="chips">
-        {['General', 'Appearance', 'Browser', 'Privacy', 'Home'].map((p) => (
+        {['General', 'Appearance', 'Browser', 'Privacy', 'Home', 'Performance'].map((p) => (
           <button key={p} className={'chip ' + (page === p ? 'chosen' : '')} onClick={() => set(p)}>
             {p}
           </button>
         ))}
       </div>
-      {page === 'General' ? (
+      {page === 'Performance' ? (
+        <Memory />
+      ) : page === 'General' ? (
         <>
+          {!ui.private && (
+            <>
+              <Windows />
+              <Jump to="Import" label="Import from another browser" />
+            </>
+          )}
           <Checkbox name="restore" label="Restore tabs at startup" />
           <h3>Homepage</h3>
           <AddressSetting />
@@ -104,13 +113,24 @@ export function Preferences() {
           <Checkbox name="h12" label="12-hour clock" />
           <Jump to="Spaces" />
           <p>
-            Cirra 1.0 · {ui.private ? 'Private session' : 'Local profile'} · {current().name}
+            Cirra 1.1 · {ui.private ? 'Private session' : 'Local profile'} · {current().name}
           </p>
         </>
       ) : page === 'Appearance' ? (
         <>
           <Jump to="Appearance" label="Themes and backgrounds" />
           <Checkbox name="motion" label="Animations" />
+          <Checkbox name="intro" label="Startup animation" />
+          <button
+            className="chip"
+            onClick={() => {
+              ui.panel = '';
+              ui.splash = true;
+              update(false);
+            }}
+          >
+            Replay logo animation
+          </button>
           <Checkbox name="compact" label="Compact sidebar" />
           <Choice
             name="font"

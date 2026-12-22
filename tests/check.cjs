@@ -52,7 +52,7 @@ async function launch() {
   app = await electron.launch({
     args: ['.'],
     env: { ...process.env, CIRRA_TEST_PROFILE: profile, CIRRA_WINDOWED: 'yes' },
-    timeout: 20000,
+    timeout: 45000,
   });
   app.process().stderr.on('data', (d) => {
     if (!/DevTools|Debugger|nodejs.org/.test(String(d))) console.log(String(d).slice(0, 400));

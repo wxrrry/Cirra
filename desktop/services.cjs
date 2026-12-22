@@ -3,16 +3,7 @@ const fs = require('node:fs'),
   path = require('node:path'),
   { randomUUID } = require('node:crypto');
 const { valid } = require('./browser.cjs');
-const file = (n) => path.join(app.getPath('userData'), n + '.json');
-function read(name, fallback) {
-  if (!fs.existsSync(file(name))) return fallback;
-  return JSON.parse(fs.readFileSync(file(name), 'utf8'));
-}
-function write(name, data) {
-  const dest = file(name);
-  fs.writeFileSync(dest + '.tmp', JSON.stringify(data), { mode: 0o600 });
-  fs.renameSync(dest + '.tmp', dest);
-}
+const { call, write } = require('./core.cjs');
 const clear = async (ses) => {
   await Promise.all([ses.clearStorageData(), ses.clearCache(), ses.clearAuthCache()]);
 };
@@ -110,43 +101,39 @@ async function control(ctx, cmd, id) {
   }
 }
 function listVault(ctx) {
-  return ctx.vault.map(({ secret, ...rest }) => rest);
+  return ctx.vault;
 }
 async function credential(ctx, cmd, arg) {
   if (ctx.private || !(await safeStorage.isAsyncEncryptionAvailable())) throw Error('Unavailable');
-  if (cmd === 'put' && ctx.state.remember && valid(arg.url)) {
-    ctx.vault.push({
-      id: randomUUID(),
-      url: new URL(arg.url).origin,
-      name: arg.name,
-      secret: (await safeStorage.encryptStringAsync(arg.password)).toString('base64'),
+  if (cmd === 'copy') {
+    const ciphertext = await call('vault', { action: 'copy', id: arg });
+    clipboard.writeText(
+      (await safeStorage.decryptStringAsync(Buffer.from(ciphertext, 'base64'))).result,
+    );
+  } else if (cmd === 'delete') {
+    ctx.vault = await call('vault', { action: 'delete', id: arg });
+  } else if (cmd === 'put' && ctx.state.remember && valid(arg.url)) {
+    const secret = (await safeStorage.encryptStringAsync(arg.password)).toString('base64');
+    ctx.vault = await call('vault', {
+      action: 'put',
+      item: { id: randomUUID(), url: new URL(arg.url).origin, name: arg.name, secret },
     });
   }
-  if (cmd === 'delete') ctx.vault = ctx.vault.filter((v) => v.id !== arg);
-  if (cmd === 'copy') {
-    const entry = ctx.vault.find((v) => v.id === arg);
-    if (entry)
-      clipboard.writeText(
-        (await safeStorage.decryptStringAsync(Buffer.from(entry.secret, 'base64'))).result,
-      );
-  } else write('vault', ctx.vault);
-  return listVault(ctx);
+  return ctx.vault;
 }
-async function extension(ctx, cmd, sid, id) {
+async function extension(ctx, cmd, sid, id, imported) {
   if (ctx.private) throw Error('Private session');
   const ses = ctx.session(sid),
     ext = ses.extensions;
   let e = ctx.extensions.find((e) => e.id === id && e.space === sid);
   if (cmd === 'install') {
-    let { filePaths } = await dialog.showOpenDialog(ctx.win, { properties: ['openDirectory'] });
+    let { filePaths } = imported
+      ? { filePaths: [imported] }
+      : await dialog.showOpenDialog(ctx.win, { properties: ['openDirectory'] });
     if (filePaths.length) {
       const folder = filePaths[0],
-        man = JSON.parse(fs.readFileSync(path.join(folder, 'manifest.json'), 'utf8'));
-      const permissions = [
-        ...(man.permissions || []),
-        ...(man.host_permissions || []),
-        ...(man.content_scripts || []).flatMap((c) => c.matches || []),
-      ];
+        man = await call('manifest', folder);
+      const permissions = man.permissions;
       if (
         (
           await dialog.showMessageBox(ctx.win, {
@@ -166,7 +153,7 @@ async function extension(ctx, cmd, sid, id) {
           path: folder,
           name: x.name,
           permissions,
-          options: man.options_page || man.options_ui?.page,
+          options: man.options,
           enabled: true,
         });
       }
@@ -196,7 +183,7 @@ async function extension(ctx, cmd, sid, id) {
       }
     }
   }
-  write('extensions', ctx.extensions);
+  await write('extensions', ctx.extensions);
   return ctx.extensions;
 }
 async function weather(cmd, a, b) {
@@ -227,41 +214,21 @@ async function bookmarks(ctx, cmd, links) {
     });
     if (filePaths[0]) return fs.readFileSync(filePaths[0], 'utf8');
   } else {
-    const esc = (s) =>
-      String(s || '')
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;');
     const { filePath } = await dialog.showSaveDialog(ctx.win, {
       defaultPath: 'Cirra bookmarks.html',
       filters: [{ name: 'Bookmarks', extensions: ['html'] }],
     });
     if (filePath)
-      fs.writeFileSync(
+      await fs.promises.writeFile(
         filePath,
-        '<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<meta charset="utf-8"><title>Cirra</title><h1>Bookmarks</h1><DL><p>\n' +
-          links
-            .filter((l) => valid(l.url))
-            .map(
-              (l) =>
-                '<DT><A HREF="' +
-                esc(l.url) +
-                '" DATA-FOLDER="' +
-                esc(l.group) +
-                '" DATA-CATEGORY="' +
-                esc(l.category) +
-                '">' +
-                esc(l.name) +
-                '</A>',
-            )
-            .join('\n') +
-          '\n</DL>',
+        await call(
+          'export',
+          links.filter((l) => valid(l.url)),
+        ),
       );
   }
 }
 module.exports = {
-  read,
   write,
   getSession,
   clear,

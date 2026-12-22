@@ -1,13 +1,13 @@
 {
   "name": "cirra",
   "productName": "Cirra",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "main": "desktop/main.cjs",
   "scripts": {
-    "build": "tsc --noEmit && node build.cjs",
+    "build": "cargo build --locked --release --manifest-path native/Cargo.toml && tsc --noEmit && node build.cjs",
     "start": "npm run build && electron .",
-    "test": "npm run build && node tests/check.cjs && node tests/features.cjs",
+    "test": "npm run build && node tests/check.cjs && node tests/features.cjs && node tests/import.cjs",
     "package": "npm run build && node package.cjs"
   },
   "devDependencies": {

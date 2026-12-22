@@ -13,7 +13,7 @@ const { _electron: electron } = require('playwright-core'),
     const p = await app.firstWindow();
     p.on('pageerror', console.log);
     p.on('console', (m) => console.log(m.text().slice(0, 320)));
-    await p.waitForTimeout(1000);
+    await p.waitForTimeout(2900);
     console.log(await p.title(), (await p.locator('body').innerText()).slice(0, 200));
     for (let [width, height] of [
       [1440, 900],

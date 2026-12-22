@@ -28,16 +28,18 @@ import {
   update,
   useStateVersion,
 } from './store';
+import { Startup } from './ascii';
 function App() {
   useStateVersion();
   const s = current(),
     t = active(),
     r = ui.runtime[t.id],
     site = !!t.url && !t.home,
-    overlay = !!(ui.panel || ui.focus || ui.menu || ui.modal);
+    overlay = !!(ui.panel || ui.focus || ui.menu || ui.modal || ui.splash);
   useLayoutEffect(() => {
     let root = document.documentElement;
     root.classList.toggle('static', !state.motion);
+    root.classList.toggle('night', s.dark);
     for (const [k, v] of Object.entries({
       rail: state.compact ? '56px' : '72px',
       accent: s.accent || theme()?.accent || accents[s.theme],
@@ -60,12 +62,14 @@ function App() {
     state.opacity,
     state.font,
     state.motion,
+    s.dark,
     s.theme,
     s.accent,
   ]);
   return (
     <>
       <Sky />
+      <Startup />
       <Rail />
       <Toolbar />
       {!site ? (
@@ -132,6 +136,10 @@ function App() {
 function handle(type: string, d: any) {
   if (type === 'preview' && d.id === active().id && ui.runtime[d.id]) {
     ui.runtime[d.id].preview = d.src;
+    update(false);
+  }
+  if (type === 'sleep') {
+    delete ui.runtime[d];
     update(false);
   }
   if (type === 'page') {
@@ -235,6 +243,14 @@ async function start() {
   }
   (window as any).cirra.listen(handle);
   await api('save', state);
+  const incoming = await api('ready');
+  if (incoming) add(incoming);
+  ui.splash =
+    !incoming &&
+    state.intro &&
+    state.motion &&
+    !ui.private &&
+    !matchMedia('(prefers-reduced-motion: reduce)').matches;
   createRoot(document.getElementById('root')!).render(<App />);
   setInterval(async () => {
     if (

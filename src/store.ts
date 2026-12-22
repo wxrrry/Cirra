@@ -100,6 +100,8 @@ export const state = {
   fahrenheit: false,
   preview: true,
   motion: true,
+  intro: true,
+  memoryMode: 'Balanced',
   tiles: true,
   columns: 5,
   font: 'Inter Variable',
@@ -116,6 +118,7 @@ export const state = {
   customThemes: [] as { name: string; base: number; tint: string; accent: string }[],
 };
 export type Section =
+  | 'Import'
   | 'Spaces'
   | 'Library'
   | 'History'
@@ -145,7 +148,7 @@ export const ui = {
   filter: '',
   group: '',
   category: 'Bookmarks',
-  full: false,
+  splash: false,
 };
 export const current = () => state.spaces.find((s) => s.id === state.active)!;
 export const active = () => current().tabs.find((t) => t.id === current().current)!;

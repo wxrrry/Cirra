@@ -1,27 +1,59 @@
-# Cirra 1.0 for Windows x64
+![Cirra](docs/banner.png)
 
-Open Cirra.exe from its folder. Keep the executable alongside resources, locales and the runtime DLLs. No administrator access or separate Node installation is needed for the packaged app. This is an unsigned development build with no automatic updater or independent security audit. Use a test profile and non-sensitive sites while evaluating it.
+<p align="center"><b>English</b> · <a href="README.ru.md">Русский</a> · <a href="https://github.com/wxrrry/Cirra/releases/latest">Download for Windows x64</a> · <a href="GUIDE.md">Guide</a></p>
 
-## Everyday use
+# Cirra
 
-- Type a URL or query in either search field. Use the orb at the foot of the sidebar to choose a search engine. A custom search address must use HTTPS and include %s where the encoded query belongs.
-- Drag tabs, shortcuts and Spaces to reorder them. Right-click a tab to pin, duplicate or group it. Assign the same name to tabs to group them. The toolbar chevron lists tabs with their group names. Right-click a shortcut to edit it or move it into a named group.
-- The weather widget starts empty. Choose a city to request current conditions from Open-Meteo. The widget contacts the service with that city's coordinates every 15 minutes while Home is showing. No device location is needed. Weather and geocoding data from https://open-meteo.com/ and GeoNames under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/.
-- Click the theme thumbnail to choose an environment or tint a base environment. The brightness and moon controls are specific to the Space. System reduced motion overrides animations.
-- Use the star to add the active URL to a category and folder. Library import and export use HTML bookmark files. Saved Pages stores links. Use the browser menu to save an offline MHTML archive to disk.
-- Use Vault to enable permissions on individual HTTPS sites, manage passwords or clear site data. Permissions are denied by default. Some sites need a reload. Device availability and Windows permissions still apply. The Vault stores manual entries with Electron safeStorage. It does not provide sign-in capture or autofill. Copy places plaintext on the Windows clipboard, which can retain clipboard history. The Vault is shared across regular Spaces.
-- Extensions loads trusted unpacked Chromium extension folders in a specific Space. Review declared access first. Only the extension APIs provided by Electron are available. No Chrome Web Store integration. Settings are available if the extension declares an options page.
-- Activity counts are local, per Space. Foreground browsing time is sampled every 10 seconds, excluding idle time. Turn collection off in Insights or Privacy. Clearing history and clearing activity totals are separate controls.
-- Ctrl+L focuses the address bar. Ctrl+T opens a tab. Ctrl+W closes it. Ctrl+Tab and Ctrl+Shift+Tab change tabs. Ctrl+D saves a bookmark. Ctrl+H shows history. Ctrl+J opens downloads. Ctrl+Shift+N opens a private window. Alt+Left and Alt+Right navigate. F5 reloads, F11 toggles the window's fullscreen mode, and Escape closes a panel.
+A desktop browser with a sky drawn from characters and separate Spaces for the different things you do online. Keep a project open in Work and switch to Personal for the evening. Each Space keeps its own tabs, bookmarks, cookies, shortcuts and atmosphere.
 
-## Profile and boundaries
+![Cirra Cloudscape with a live ASCII clock](docs/home.png)
 
-Regular sessions store preferences, URLs, history (up to 3,000 visits per Space), saved links, usage counts, downloads and extension metadata in the Cirra user-data directory under %APPDATA%. These JSON files are readable to the Windows user. Chromium stores site data in separate partitions. Disabling persistent cookies clears cookies at shutdown and before loading saved tabs at startup. Use Vault to clear other site data. Private windows use fresh memory partitions and do not write their activity to the Cirra profile. Files saved to disk and data sent to websites remain outside that boundary.
+## Start browsing
 
-Only HTTP and HTTPS addresses open as web tabs. Links that request a separate window open in a new tab. Sites depending on popup handles, special protocols, DRM, unsupported permissions, browser-specific APIs or embedded-browser sign-in may not work. The interface is English. The language setting affects web language requests and date formatting. Some settings are global, including the search engine, download preferences and widget visibility.
+1. Download [Cirra for Windows x64](https://github.com/wxrrry/Cirra/releases/latest/download/Cirra-Windows-x64.zip). Extract the entire folder to a permanent location.
+2. Open **Cirra.exe**. The build includes its runtime.
+3. Select the orb at the bottom of the rail. In **General**, import a browser profile or open Windows default app settings.
+4. Use the moon in the lower right for night mode. Choose a city in Weather to enable local conditions.
 
-## Building the source
+This is an unsigned preview without automatic updates or an independent security audit. Use non-sensitive data when evaluating it. To upgrade, close Cirra, back up your profile and extract the new build into a separate directory.
 
-Use Node.js 24 or newer on Windows x64. Run npm ci, then npm start. npm test runs the desktop integration checks in temporary profiles. node tests/package.cjs smoke-tests the packaged application after packaging. node tests/preview.cjs captures five desktop resolutions. npm run package writes release/Cirra. The first run downloads the matching Electron runtime. The generated WebP assets are included. Run node art.cjs to regenerate them from the deterministic Canvas algorithm.
+![Cirra at night](docs/night.png)
 
-The renderer is React and TypeScript bundled by esbuild. desktop/main.cjs owns the shell and checks IPC senders, browser.cjs owns sandboxed page views, and services.cjs handles data, sessions, credentials, weather and downloads. The local preload only runs in the shell. No privileged bridge is installed on remote pages. The app does not provide site reputation screening, cloud sync, automatic runtime updates or a guarantee of Chrome compatibility. Review and update the runtime before any deployment.
+## Explore
+
+| Feature | Where to find it |
+|---|---|
+| ASCII dial, local time, second scale and date | New tab, with size and visibility in Settings → Home |
+| Animated developer mark | Settings → Appearance → Replay logo animation |
+| Groups, pinned tabs and duplication | Right-click a tab |
+| Separate sessions, shortcuts and themes | Spaces in the rail |
+| Bring over bookmarks, folders, supported preferences and extensions | General → Import from another browser |
+| Manual and automatic tab sleep | Settings → Performance |
+| History, downloads, library and local activity | Sidebar |
+| Site permissions, private windows and manually saved passwords | Vault |
+
+Import reads compatible Chromium profiles. Each extension requires approval. Extension API support is partial. Passwords, cookies, signed-in sessions and extension data stay in the original browser. Firefox and Safari bookmarks can be imported from HTML.
+
+<details>
+<summary>Developer mark and startup sequence</summary>
+
+![ASCII developer logo](docs/startup.png)
+
+</details>
+
+## Build locally
+
+Use Windows x64, Git, Node.js 24 or newer and stable Rust with a compatible linker. MSVC builds require C++ build tools and the Windows SDK.
+
+```powershell
+git clone https://github.com/wxrrry/Cirra.git
+cd Cirra
+npm ci
+npm start
+```
+
+Run `npm run package` to produce `release/Cirra`. Run `cargo test --locked --manifest-path native/Cargo.toml` and `npm test` to exercise the native worker and the desktop app. The first build downloads dependencies and Electron.
+
+[Architecture](docs/architecture.md) · [Memory measurements](docs/performance.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+
+The code uses the [MIT license](LICENSE). [Brand assets and third-party marks](BRAND.md) have separate terms.

@@ -29,43 +29,23 @@ import {
   allThemes,
 } from './store';
 import { Btn, Icon } from './shell';
+import { Dial, Constellation } from './ascii';
 export function Sky() {
-  let s = current(),
-    custom = theme(s);
+  const s = current(),
+    custom = theme(s),
+    idx = custom?.base ?? s.theme;
   return (
     <>
-      {Array.from({ length: 6 }, (_, i) => (
-        <div
-          key={i}
-          className="sky"
-          style={{
-            backgroundImage: thumb(i),
-            opacity: (custom?.base ?? s.theme) === i ? 1 : 0,
-            filter: 'brightness(' + (s.brightness / 100) * (s.dark ? 0.54 : 1) + ')',
-          }}
-        />
-      ))}
+      <div
+        key={idx}
+        className="sky"
+        style={{
+          backgroundImage: thumb(idx),
+          filter: 'brightness(' + (s.brightness / 100) * (s.dark ? 0.48 : 1) + ')',
+        }}
+      />
       <div className="wash" style={{ backgroundColor: custom?.tint ? custom.tint + '77' : '' }} />
     </>
-  );
-}
-function Clock() {
-  const [time, set] = useState(new Date());
-  useEffect(() => {
-    const timer = setInterval(() => set(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  return (
-    <div style={{ fontSize: state.size + '%' }}>
-      <div className="time" style={{ zoom: state.size / 100 }}>
-        {String(state.h12 ? time.getHours() % 12 || 12 : time.getHours()).padStart(2, '0')}:
-        {String(time.getMinutes()).padStart(2, '0')}
-        {state.h12 && <sup>{time.getHours() < 12 ? 'AM' : 'PM'}</sup>}
-      </div>
-      <div className="date">
-        {time.toLocaleDateString(state.locale, { weekday: 'long', month: 'long', day: 'numeric' })}
-      </div>
-    </div>
   );
 }
 function Weather() {
@@ -131,7 +111,11 @@ function Weather() {
       onClick={() => panel('Weather')}
     >
       <span className="row">
-        <I size={28} color="#ffda87" />
+        {!c ? (
+          <pre className="sunart">{'  \\ | /  \n--( )--\n  / | \\  '}</pre>
+        ) : (
+          <I size={28} color="#ffda87" />
+        )}
         {c
           ? data
             ? Math.round(state.fahrenheit ? value * 1.8 + 32 : value) +
@@ -154,9 +138,10 @@ export function Home() {
   const group = groups.includes(ui.group) ? ui.group : '';
   return (
     <main>
+      <Constellation />
       {state.weather && <Weather key={state.city?.name} />}
       <div className="center" style={!state.clock ? { top: '21vh', maxHeight: '52vh' } : {}}>
-        {state.clock && <Clock />}
+        {state.clock && <Dial />}
         <form
           className="row glass search"
           onSubmit={(e) => {
@@ -165,7 +150,9 @@ export function Home() {
             if (q) go(resolve(q));
           }}
         >
-          <Search size={22} />
+          <span className="prompt" aria-hidden="true">
+            &gt;_
+          </span>
           <input
             autoComplete="off"
             name="search"
@@ -173,7 +160,9 @@ export function Home() {
             placeholder="Search the web..."
           />
           <button className="icon" aria-label="Search">
-            <ArrowRight size={20} />
+            <span className="ascii-arrow" aria-hidden="true">
+              ↵
+            </span>
           </button>
         </form>
         {state.tiles && (
@@ -200,6 +189,7 @@ export function Home() {
                 .map((l) => (
                   <button
                     className="tile"
+                    aria-label={l.name}
                     key={l.id}
                     title={l.url + ' · Right-click to edit'}
                     {...drag(s.links, l)}
@@ -215,7 +205,7 @@ export function Home() {
                     <span className="cut">{l.name}</span>
                   </button>
                 ))}
-              <button className="tile" onClick={() => modal('Shortcut', { group })}>
+              <button aria-label="Add" className="tile" onClick={() => modal('Shortcut', { group })}>
                 <Plus size={27} />
                 Add
               </button>
@@ -236,7 +226,7 @@ export function Home() {
             Atmospheric Mode
             <small>
               <i className="dot" />
-              {allThemes()[s.theme]} v1.0
+              {allThemes()[s.theme]} v1.1
             </small>
           </div>
         </button>

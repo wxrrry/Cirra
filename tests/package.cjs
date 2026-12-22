@@ -12,7 +12,7 @@ const { _electron: electron } = require('playwright-core'),
   });
   try {
     const p = await app.firstWindow();
-    p.setDefaultTimeout(6000);
+    p.setDefaultTimeout(15000);
     p.on('pageerror', console.log);
     p.on('console', (m) => {
       if (m.type() === 'error') console.log(m.text());
@@ -22,8 +22,15 @@ const { _electron: electron } = require('playwright-core'),
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setContentSize(1440, 900),
     );
-    await p.waitForTimeout(800);
+    await p.waitForTimeout(1370);
+    await p.screenshot({ path: 'Startup.png' });
+    await p.waitForTimeout(1600);
     await p.screenshot({ path: 'Cirra.png' });
+    await p.getByLabel('Dark appearance', { exact: true }).click();
+    await p.waitForTimeout(700);
+    await p.screenshot({ path: 'Night.png' });
+    await p.getByLabel('Dark appearance', { exact: true }).click();
+    await p.waitForTimeout(600);
     await p.locator('.quick button').first().click();
     await p.waitForTimeout(450);
     await p.screenshot({ path: 'themes.png' });

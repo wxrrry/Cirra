@@ -610,6 +610,7 @@ function Vault() {
     </>
   );
 }
+import { Transfer } from './system';
 function Extensions() {
   async function act(cmd: string, id?: string) {
     try {
@@ -627,6 +628,7 @@ function Extensions() {
       <button className="primary" onClick={() => act('install')}>
         Load unpacked extension
       </button>
+      <Jump to="Import" label="Import from another browser" />
       <p>
         Only load trusted folders. Chromium extension support is partial. Extensions can read or change
         sites covered by their permissions.
@@ -781,6 +783,7 @@ function Brightness() {
 export function Panels() {
   if (!ui.panel) return null;
   const Body = {
+    Import: Transfer,
     Spaces,
     Appearance,
     Weather,
@@ -805,7 +808,9 @@ export function Panels() {
     >
       <section className={'panel ' + ui.panel}>
         <div className="row title">
-          <h2 className="grow">{ui.panel === 'Menu' ? 'Cirra' : ui.panel}</h2>
+          <h2 className="grow">
+            {ui.panel === 'Menu' ? <img src="assets/cirra.svg" width="102" alt="Cirra" /> : ui.panel}
+          </h2>
           <Btn label="Close panel" onClick={() => panel('')}>
             <X size={19} />
           </Btn>

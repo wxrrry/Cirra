@@ -52,12 +52,7 @@ import {
   type Tab,
 } from './store';
 export function Logo({ size = 25 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="currentColor">
-      <path d="M30 17A14 14 0 1 1 16 2h10v5h-9a9 9 0 1 0 8 10Z" />
-      <circle cx="27" cy="11.5" r="3" />
-    </svg>
-  );
+  return <img alt="" src="assets/mark.svg" draggable={false} width={size} height={size} />;
 }
 export function Icon({ l, size = 18 }: { l: Link | Tab; size?: number }) {
   const src = favicon(l);
@@ -101,7 +96,7 @@ export function Rail() {
   return (
     <aside>
       <button aria-label="Cirra · New tab" className="logo" onClick={() => add()}>
-        <Logo size={28} />
+        <Logo size={32} />
       </button>
       {Object.entries(buttons).map(([label, I], i) => (
         <React.Fragment key={label}>
@@ -136,13 +131,17 @@ function Address() {
     set(url);
     pick(-1);
   }, [url, t.id, ui.focus]);
-  const suggestions = [
-    ...new Map(
-      [...current().history.slice(0, 300), ...current().library, ...current().links]
-        .filter((l) => (l.url + ' ' + l.name).toLowerCase().includes(q === url ? '' : q.toLowerCase()))
-        .map((l) => [l.url, l]),
-    ).values(),
-  ].slice(0, 6);
+  const suggestions = !ui.focus
+    ? []
+    : [
+        ...new Map(
+          [...current().history.slice(0, 300), ...current().library, ...current().links]
+            .filter((l) =>
+              (l.url + ' ' + l.name).toLowerCase().includes(q === url ? '' : q.toLowerCase()),
+            )
+            .map((l) => [l.url, l]),
+        ).values(),
+      ].slice(0, 6);
   function leave() {
     ui.focus = false;
     update(false);
@@ -253,7 +252,12 @@ export function Toolbar() {
             <div
               key={a.id}
               {...drag(s.tabs, a, sortTabs)}
-              className={'tab ' + (t === a ? 'active ' : '') + (a.pin ? 'pin' : '')}
+              className={
+                'tab ' +
+                (t === a ? 'active ' : '') +
+                (a.pin ? 'pin ' : '') +
+                (a.url && !a.home && !ui.runtime[a.id] && a !== t ? 'sleeping' : '')
+              }
               title={[a.group, a.home ? 'New Tab' : a.name].filter(Boolean).join(' · ')}
               onContextMenu={(e) => tabMenu(e, a)}
               onClick={() => showTab(a)}
@@ -298,6 +302,9 @@ export function Toolbar() {
             <Shield size={16} />
             Private
           </span>
+        )}
+        {s.tabs.length <= 3 && !ui.private && (
+          <img className="wordmark" alt="Cirra" src="assets/cirra.svg" />
         )}
         <div className="controls">
           {[Minus, ui.max ? Copy : Square, X].map((I, i) => (

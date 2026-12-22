@@ -227,21 +227,4 @@ fs.writeFileSync(
   'assets/Amazon.svg',
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><text x="5" y="17" font-size="24" font-weight="bold" font-family="Arial">a</text><path d="M1 18Q10 24 21 19L19 18L24 17L22 22L22 20Q11 27 1 19Z" fill="#ff9900"/></svg>',
 );
-let c = createCanvas(256, 256),
-  a = c.getContext('2d');
-a.fillStyle = '#101e20';
-a.beginPath();
-a.roundRect(0, 0, 256, 256, 69);
-a.fill();
-a.scale(6, 6);
-a.translate(5, 5);
-a.fillStyle = '#f6ead0';
-a.fill(new (require('@napi-rs/canvas').Path2D)('M30 17A14 14 0 1 1 16 2h10v5h-9a9 9 0 1 0 8 10Z'));
-a.fillStyle = '#92e5dc';
-a.beginPath();
-a.arc(27, 11.5, 3, 0, Math.PI * 2);
-a.fill();
-fs.writeFileSync('assets/icon.png', c.toBuffer('image/png'));
-import('png-to-ico').then(async (m) =>
-  fs.writeFileSync('assets/icon.ico', await m.default('assets/icon.png')),
-);
+require('./brand.cjs');

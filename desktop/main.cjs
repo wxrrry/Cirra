@@ -4,7 +4,11 @@ const { randomUUID } = require('node:crypto'),
   { pathToFileURL } = require('node:url');
 const browser = require('./browser.cjs'),
   services = require('./services.cjs');
-const { read, write } = services;
+const core = require('./core.cjs'),
+  { write } = core,
+  memory = require('./memory.cjs');
+const external = (args) => args.slice(1).find((a) => browser.valid(a));
+app.on('will-quit', () => core.end());
 app.setName('Cirra');
 if (!app.isPackaged && process.env.CIRRA_TEST_PROFILE)
   app.setPath('userData', process.env.CIRRA_TEST_PROFILE);
@@ -21,8 +25,18 @@ const prefs = {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    const win = Array.from(contexts.values())[0]?.win;
+  app.on('second-instance', (_, args) => {
+    const ctx = [...contexts.values()].find((c) => !c.private);
+    if (!ctx) {
+      open(false, external(args));
+      return;
+    }
+    const url = external(args);
+    if (url) {
+      if (ctx.ready) ctx.send('open', { url, background: false });
+      else ctx.pending = url;
+    }
+    const win = ctx.win;
     if (win) {
       win.restore();
       win.focus();
@@ -30,11 +44,15 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
-    return open(false);
+    return open(false, external(process.argv)).catch((e) => {
+      require('electron').dialog.showErrorBox('Cirra', e.message);
+      app.quit();
+    });
   });
   app.on('window-all-closed', () => app.quit());
 }
-async function open(priv) {
+async function open(priv, pending) {
+  const saved = priv ? {} : await core.call('load');
   const key = randomUUID();
   const win = new BrowserWindow({
     width: 1440,
@@ -55,16 +73,18 @@ async function open(priv) {
     sessions: new Map(),
     views: new Map(),
     items: new Map(),
-    state: priv ? null : read('profile', null),
-    downloads: priv ? [] : read('downloads', []),
-    extensions: priv ? [] : read('extensions', []),
-    vault: priv ? [] : read('vault', []),
+    pending,
+    state: saved.profile ?? null,
+    downloads: saved.downloads || [],
+    extensions: saved.extensions || [],
+    vault: saved.vault || [],
     session: (id) => services.getSession(ctx, id),
     send: (type, data) => {
       if (!wc.isDestroyed()) wc.send('cirra-event', type, data);
     },
   };
   contexts.set(wc.id, ctx);
+  memory.monitor(ctx);
   ctx.downloads.forEach((d) => {
     if (d.status === 'progressing') d.status = 'interrupted';
   });
@@ -95,7 +115,8 @@ async function open(priv) {
   win.on('close', () => {
     for (const id of ctx.views.keys()) browser.drop(ctx, id);
     for (const i of ctx.items.values()) i.cancel();
-    if (!priv && ctx.state) write('profile', ctx.state);
+    clearTimeout(ctx.flush);
+    if (!priv && ctx.state) write('profile', ctx.state).catch(() => {});
     for (const ses of ctx.sessions.values()) {
       if (priv) services.clear(ses).catch(() => {});
       else if (!ctx.state.cookies) ses.clearStorageData({ storages: ['cookies'] }).catch(() => {});
@@ -114,6 +135,18 @@ ipcMain.handle('cirra', async (event, method, ...args) => {
     throw Error('Untrusted caller');
   const [a, b, c] = args;
   switch (method) {
+    case 'ready': {
+      ctx.ready = true;
+      const u = ctx.pending;
+      ctx.pending = null;
+      return u;
+    }
+    case 'system':
+      return core.system(ctx, a, b);
+    case 'sleep':
+      return memory.reduce(ctx, true);
+    case 'memory':
+      return memory.metrics(ctx);
     case 'init':
       return {
         state: ctx.state,
@@ -142,11 +175,7 @@ ipcMain.handle('cirra', async (event, method, ...args) => {
       if (!ctx.private) {
         clearTimeout(ctx.flush);
         ctx.flush = setTimeout(() => {
-          try {
-            write('profile', ctx.state);
-          } catch {
-            ctx.send('toast', 'Could not save your profile.');
-          }
+          write('profile', ctx.state).catch(() => ctx.send('toast', 'Could not save your profile.'));
         }, 250);
       }
       return;

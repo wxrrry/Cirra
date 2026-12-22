@@ -49,6 +49,7 @@ function makeView(ctx, sid, id, url) {
   });
   let wc = v.webContents;
   ctx.views.set(id, v);
+  require('./memory.cjs').watch(v);
   const tell = (data) => {
     if (!wc.isDestroyed()) ctx.send('page', { id, ...data });
   };
@@ -153,6 +154,8 @@ function show(ctx, sid, id, url, visible, rail) {
   const space = ctx.state.spaces.find((s) => s.id === sid);
   if (!space?.tabs.some((t) => t.id === id)) return;
   const next = valid(url) ? ctx.views.get(id) || makeView(ctx, sid, id, url) : null;
+  if (next) next.last = Date.now();
+  ctx.activity();
   const view = visible ? next : null;
   if (view !== ctx.visible) {
     if (ctx.visible) {

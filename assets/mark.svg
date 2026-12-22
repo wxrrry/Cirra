@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="206 282 392 392" fill="none">
+<title>Cirra</title>
+<defs>
+ <linearGradient id="top" x1="221" y1="430" x2="564" y2="309" gradientUnits="userSpaceOnUse"><stop stop-color="#b437fa"/><stop offset=".35" stop-color="#985fff"/><stop offset=".68" stop-color="#749dff"/><stop offset="1" stop-color="#46e7ff"/></linearGradient>
+ <linearGradient id="ribbon" x1="378" y1="353" x2="601" y2="400" gradientUnits="userSpaceOnUse"><stop stop-color="#5664fe" stop-opacity="0"/><stop offset="1" stop-color="#46d9ff"/></linearGradient>
+ <linearGradient id="left" x1="417" y1="354" x2="294" y2="641" gradientUnits="userSpaceOnUse"><stop stop-color="#141675"/><stop offset=".39" stop-color="#4a2ad8"/><stop offset=".77" stop-color="#8345ff"/><stop offset="1" stop-color="#aa65ff"/></linearGradient>
+ <linearGradient id="base" x1="309" y1="543" x2="469" y2="617" gradientUnits="userSpaceOnUse"><stop stop-color="#7064ff" stop-opacity="0"/><stop offset=".94" stop-color="#78a8ff"/></linearGradient>
+ <linearGradient id="bottom" x1="316" y1="476" x2="532" y2="668" gradientUnits="userSpaceOnUse"><stop stop-color="#110f61"/><stop offset=".3" stop-color="#2621b0"/><stop offset=".63" stop-color="#4344ff"/><stop offset="1" stop-color="#289fff"/></linearGradient>
+ <linearGradient id="light" x1="356" y1="530" x2="592" y2="557" gradientUnits="userSpaceOnUse"><stop stop-color="#5054ff" stop-opacity=".3"/><stop offset=".5" stop-color="#508aff"/><stop offset="1" stop-color="#48d9ff"/></linearGradient>
+ <linearGradient id="needle" x1="464" y1="435" x2="490" y2="542" gradientUnits="userSpaceOnUse"><stop stop-color="#fff"/><stop offset=".75" stop-color="#e6eaff"/><stop offset="1" stop-color="#fff"/></linearGradient>
+</defs>
+<path fill="url(#left)" d="M216 504C201 392 301 328 389 333C433 335 480 356 492 389C430 367 352 391 334 440C305 563 377 620 489 646C450 669 380 677 316 645C262 618 223 563 216 504Z"/>
+<path fill="url(#base)" d="M216 504C210 459 234 409 270 390L311 448C295 555 364 609 489 646C450 669 380 677 316 645C262 618 223 563 216 504Z"/>
+<path fill="url(#top)" d="M216 504C200 389 288 289 405 289C492 289 566 342 589.4 430.4C531 430 492 384 448 366C361 328 229 379 216 504Z"/>
+<path fill="url(#ribbon)" d="M329 363C424 331 537 314 589.4 430.4C531 430 492 384 448 366C413 351 369 350 329 363Z"/>
+<path fill="url(#bottom)" d="M334 440C319 542 417 602 508 576C545 565 564 540 589.5 538C567 606 511 646 456 659C373 667 273 591 322 466Q327 452 334 440Z"/>
+<path fill="url(#light)" d="M346 518C374 572 439 599 508 576C545 565 564 540 589.5 538C553 653 382 669 346 518Z"/>
+<path fill="url(#needle)" d="M389.5 483L499 438.4C505 436 511 442 507.7 448.3L453 546C451 550 445.8 548.4 445.5 544L441.6 504.3Q441 498.7 434.8 497.6L390.2 490.2C386.3 489.6 385.9 484.6 389.5 483Z"/>
+</svg>
