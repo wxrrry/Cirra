@@ -1,6 +1,5 @@
 const { app, session, dialog, shell, clipboard, safeStorage, BrowserWindow, net } = require('electron');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
@@ -476,6 +475,8 @@ async function checkUpdate() {
         ? findAsset('Cirra-macOS-arm64.dmg', 'Cirra-macOS-arm64.zip') || releaseUrl
         : releaseUrl;
   return {
+    digest: assets.find(a=>a?.browser_download_url===downloadUrl)?.digest,
+    size: assets.find(a=>a?.browser_download_url===downloadUrl)?.size,
     available: !!latestVersion && compareSemver(latestVersion, currentVersion) > 0,
     currentVersion,
     latestVersion,
@@ -866,62 +867,32 @@ async function autofill(ctx, tabId, credId) {
   return wc.executeJavaScript(script, true);
 }
 
-async function installUpdate(ctx, downloadUrl) {
-  if (
-    typeof downloadUrl !== 'string' ||
-    (!downloadUrl.startsWith('https://github.com/wxrrry/Cirra/') &&
-      !downloadUrl.startsWith('https://objects.githubusercontent.com/'))
-  ) {
-    throw Error('Invalid update URL');
-  }
-  const res = await net.fetch(downloadUrl, {
-    credentials: 'omit',
-    signal: AbortSignal.timeout(180000),
-    headers: { 'User-Agent': 'Cirra/' + app.getVersion() },
-  });
-  if (!res.ok || !res.body) throw Error('Download failed');
-  const total = Number(res.headers.get('content-length') || 0);
-  const fileName = decodeURIComponent(path.basename(new URL(res.url || downloadUrl).pathname)) || 'Cirra-update';
-  const dest =
-    process.platform === 'win32'
-      ? path.join(os.tmpdir(), 'Cirra-Setup-x64.exe')
-      : path.join(app.getPath('downloads'), fileName);
-  const out = fs.createWriteStream(dest);
-  let received = 0;
-  let lastPct = -1;
-  try {
-    for await (const chunk of res.body) {
-      out.write(chunk);
-      received += chunk.length;
-      if (total > 0) {
-        const pct = Math.min(100, Math.floor((received * 100) / total));
-        if (pct !== lastPct) {
-          lastPct = pct;
-          ctx.send('updateProgress', pct);
-        }
-      }
-    }
-    await new Promise((resolve, reject) => {
-      out.end(() => resolve());
-      out.on('error', reject);
-    });
-  } catch (e) {
-    out.destroy();
-    throw e;
-  }
-  ctx.send('updateProgress', 100);
-  if (process.platform === 'win32' && dest.toLowerCase().endsWith('.exe')) {
-    const child = spawn(dest, ['/UPDATE'], { detached: true, stdio: 'ignore' });
-    child.unref();
-    setTimeout(() => app.quit(), 400);
-    return { launched: true, path: dest };
-  }
-  if (process.platform === 'darwin') {
-    await shell.openPath(dest);
-    return { launched: true, path: dest };
-  }
-  shell.showItemInFolder(dest);
-  return { launched: false, path: dest };
+async function installUpdate(ctx,downloadUrl){
+ if(ctx.updating)throw Error('Update in progress')
+ ctx.updating=true
+ try{
+ const integrity=require('./update-integrity.cjs')
+ const asset=integrity.releaseAsset(await checkUpdate(),downloadUrl,process.platform)
+ const res=await net.fetch(downloadUrl,{credentials:'omit',signal:AbortSignal.timeout(600000),headers:{'User-Agent':'Cirra/'+app.getVersion()}})
+ if(!res.ok||!res.body)throw Error('Download failed')
+ const dir=await fs.promises.mkdtemp(path.join(app.getPath('downloads'),'Cirra-'))
+ const dest=path.join(dir,asset.name)
+ await integrity.download(res.body,asset,dest,pct=>ctx.send('updateProgress',pct))
+ if(process.platform==='win32'){
+ // Preserve Windows origin checks for files downloaded via net.fetch.
+ await fs.promises.writeFile(dest+':Zone.Identifier','[ZoneTransfer]\r\nZoneId=3\r\nHostUrl='+downloadUrl+'\r\n')
+ if(!await integrity.samePublisher(process.execPath,dest)){
+ shell.showItemInFolder(dest)
+ return {launched:false}
+ }
+ const child=spawn(dest,['/UPDATE'],{detached:true,stdio:'ignore'})
+ await new Promise((resolve,reject)=>{child.once('spawn',resolve);child.once('error',reject)})
+ child.unref()
+ setTimeout(()=>app.quit(),400)
+ }else if(await shell.openPath(dest))throw Error('Cannot open installer')
+ ctx.send('updateProgress',100)
+ return {launched:true}
+ }finally{ctx.updating=false}
 }
 
 async function suggest(query, engine = 'Google') {

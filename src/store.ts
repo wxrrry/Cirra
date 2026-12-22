@@ -149,6 +149,7 @@ export const state = {
 };
 export type Section =
   | 'Import'
+  | 'SignIn'
   | 'Spaces'
   | 'Library'
   | 'History'

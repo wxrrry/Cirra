@@ -2,6 +2,7 @@ const { WebContentsView, Menu, clipboard, dialog, app } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const signIn = require('./signin.cjs');
 const STALL_MS = 18000;
 const SEARCH_ENGINES = {
   Google: 'https://www.google.com/search?q=%s',
@@ -115,7 +116,9 @@ function makeView(ctx, sid, id, url, clean = false) {
   v._clean = !!clean;
   v._sid = sid;
   let wc = v.webContents;
-  ctx.views.set(id, v);
+  ctx.views.set(id,v)
+ v.loginSource=ctx.openerSites?.get(id)||signIn.site(url)
+ ctx.openerSites?.delete(id)
   require('./memory.cjs').watch(v);
   let stallTimer = null;
   const clearStall = () => {
@@ -148,7 +151,7 @@ function makeView(ctx, sid, id, url, clean = false) {
   keys(ctx, wc);
   wc.on('destroyed', clearStall);
   wc.setWindowOpenHandler(({ url: nextUrl }) => {
-    if (valid(nextUrl)) ctx.send('open', { url: nextUrl });
+    if (valid(nextUrl)) ctx.send('open', { url: nextUrl, opener:id });
     return { action: 'deny' };
   });
   wc.on('will-navigate', (e, u) => {
@@ -195,6 +198,7 @@ function makeView(ctx, sid, id, url, clean = false) {
       applyZoom(navUrl);
       resolveRoute(navUrl).then((proxy) => tell({ proxy }));
       tell({
+        ...signIn.remember(v,navUrl),
         url: navUrl,
         name: wc.getTitle() || new URL(navUrl).hostname,
         visit: true,
@@ -207,7 +211,7 @@ function makeView(ctx, sid, id, url, clean = false) {
     }
   });
   wc.on('did-navigate-in-page', (_, navUrl, main) => {
-    if (main && valid(navUrl)) tell({ url: navUrl, name: wc.getTitle(), visit: true, ...info() });
+    if (main && valid(navUrl)) tell({ ...signIn.remember(v,navUrl),url: navUrl, name: wc.getTitle(), visit: true, ...info() });
   });
   wc.on('page-title-updated', (_, name) => tell({ name: name.slice(0, 320) }));
   wc.on('page-favicon-updated', async (_, urls) => {
@@ -259,7 +263,7 @@ function makeView(ctx, sid, id, url, clean = false) {
     const items = [];
     if (valid(p.linkURL))
       items.push(
-        { label: 'Open link in new tab', click: () => ctx.send('open', { url: p.linkURL }) },
+        { label: 'Open link in new tab', click: () => ctx.send('open', { url: p.linkURL, opener:id }) },
         {
           label: 'Copy link',
           click: () =>

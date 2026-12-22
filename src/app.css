@@ -1675,3 +1675,9 @@ button.move-profile,.move-item{display:flex;text-align:left;gap:12px;align-items
 .Import .dropzone{align-items:center;padding:28px}
 .Import .report{overflow-wrap:anywhere}
 .Import .report strong{color:#a7e8d5}
+
+.panel.SignIn{left:auto;right:24px;top:104px;max-height:calc(100vh - 124px);width:min(440px,85vw)}
+.account-origin{display:flex;align-items:center;gap:12px;padding:14px;border:1px solid #a1e2d744;border-radius:12px;background:#a1e2d711;color:#a1e2d7;overflow-wrap:anywhere;user-select:text}
+.account-origin svg{flex-shrink:0}
+.addr-pill.account-link{padding:9px 13px;color:#c1faed;background:#163c39d9;border:1px solid #9de7da66;font:500 13px var(--font)}
+.account-link:hover{background:#21514d}

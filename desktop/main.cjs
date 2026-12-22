@@ -224,6 +224,7 @@ ipcMain.handle('cirra', async (event, method, ...args) => {
       };
     case 'save': {
       const tabs = new Set(a.spaces.flatMap((s) => s.tabs.map((t) => t.id)));
+      for(const id of ctx.openerSites?.keys()||[])if(!tabs.has(id))ctx.openerSites.delete(id)
       for (const id of ctx.views.keys()) if (!tabs.has(id)) browser.drop(ctx, id);
       for (const s of ctx.state?.spaces || [])
         if (!a.spaces.some((o) => o.id === s.id)) {
@@ -309,7 +310,20 @@ ipcMain.handle('cirra', async (event, method, ...args) => {
       return false;
     case 'checkUpdate':
       return services.checkUpdate();
-    case 'openExternal':
+    case 'openSite':return require('./signin.cjs').open(ctx,a,b)
+ case 'openerSite':{
+ const src=ctx.views.get(b)
+ const tab=ctx.state.spaces.find(s=>s.id===ctx.state.active)?.tabs.find(t=>t.id===a)
+ const signIn=require('./signin.cjs')
+ if(!src||src.webContents.isDestroyed()||!tab||!signIn.accountPage(tab.url))return
+ const origin=signIn.site(src.webContents.getURL())
+ if(!origin)return
+ const target=ctx.views.get(a)
+ if(!target){ctx.openerSites??=new Map();ctx.openerSites.set(a,origin)}
+ else{target.loginSource=origin;if(signIn.accountPage(target.webContents.getURL()))ctx.send('page',{id:a,loginSource:origin})}
+ return
+ }
+ case 'openExternal':
       if (
         typeof a === 'string' &&
         (a.startsWith('https://github.com/wxrrry/Cirra/') ||

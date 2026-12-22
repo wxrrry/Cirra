@@ -1,3 +1,4 @@
+import {LoginShortcut} from './signin'
 import React, { useEffect, useRef, useState } from 'react';
 import {
   House,
@@ -595,7 +596,7 @@ export function Toolbar() {
         <Btn label={tr('nav.home')} onClick={home}>
           <House size={21} />
         </Btn>
-        <Address />
+        <Address /><LoginShortcut/>
         {(() => {
           const activeDls = ui.downloads.filter((d) => d.status === 'progressing');
           if (!activeDls.length) return null;

@@ -400,10 +400,15 @@ function App() {
                     try {
                       ui.updateProgress = 0;
                       update(false);
-                      await api('installUpdate', ui.updateInfo!.downloadUrl);
+                      const result=await api('installUpdate',ui.updateInfo!.downloadUrl)
+                      if(!result.launched){
+                        ui.updateProgress=-1
+                        ui.updateBannerHidden=true
+                        toast(tr('prompt.manualUpdate'))
+                      }
                     } catch {
                       ui.updateProgress = -1;
-                      api('openExternal', ui.updateInfo!.downloadUrl);
+                      toast(tr('prompt.updateFailed'));
                       ui.updateBannerHidden = true;
                       update(false);
                     }
@@ -564,7 +569,7 @@ function handle(type: string, d: any) {
       }
       if (d.name) t.name = d.name;
       if (d.icon) t.icon = d.icon;
-      if (d.visit && t.url && !ui.private) {
+      if (d.visit && t.url && !ui.private && !r.googleSignIn) {
         if (state.keepHistory) {
           s.history.unshift({ id: id(), name: t.name, url: t.url, time: Date.now(), icon: t.icon });
           s.history.length = Math.min(3000, s.history.length);
@@ -585,7 +590,7 @@ function handle(type: string, d: any) {
     }
   }
   if (type === 'toast') toast(d);
-  if (type === 'open') add(d.url, d.background ?? state.background);
+  if(type==='open'){const tab=add(d.url,d.background??state.background);if(d.opener)void api('openerSite',tab.id,d.opener)}
   if (type === 'downloads') {
     ui.downloads = d;
     update(false);

@@ -14,6 +14,8 @@ const ru: Record<string, string> = {
   'sec.Extensions': 'Расширения',
   'sec.Settings': 'Настройки',
   'sec.Import': 'Перенос данных',
+  'set.unsignedBuild':'Выпуск 2.1.1 для Windows не подписан. Windows может запросить подтверждение издателя.',
+  'sec.SignIn': 'Вход в другом браузере',
   'sec.Appearance': 'Оформление',
   'sec.Weather': 'Погода',
   'sec.Menu': 'Меню',
@@ -267,6 +269,8 @@ const ru: Record<string, string> = {
   'set.proxyPlaceholder': 'socks5://127.0.0.1:1080 или http://127.0.0.1:8080',
   'set.proxySaved': 'Настройки прокси применены',
   'prompt.updating': 'Загрузка обновления: {pct}%',
+  'prompt.manualUpdate':'Файл скачан. Издатель не подтверждён, автоматический запуск отменён.',
+  'prompt.updateFailed':'Не удалось скачать или проверить обновление. Установка остановлена.',
   'prompt.updateReady': 'Обновление скачано — запускаем установщик…',
 
   // Dialogs & editor
@@ -481,6 +485,8 @@ const en: Record<string, string> = {
   'sec.Extensions': 'Extensions',
   'sec.Settings': 'Settings',
   'sec.Import': 'Import',
+  'set.unsignedBuild':'Windows release 2.1.1 is unsigned. Windows may show an unknown publisher warning.',
+  'sec.SignIn': 'Sign in using another browser',
   'sec.Appearance': 'Appearance',
   'sec.Weather': 'Weather',
   'sec.Menu': 'Menu',
@@ -725,6 +731,8 @@ const en: Record<string, string> = {
   'set.proxyPlaceholder': 'socks5://127.0.0.1:1080 or http://127.0.0.1:8080',
   'set.proxySaved': 'Proxy settings applied',
   'prompt.updating': 'Downloading update: {pct}%',
+  'prompt.manualUpdate':'Downloaded. The publisher could not be verified. No installer was launched.',
+  'prompt.updateFailed':'Could not download or verify the update. Installation stopped.',
   'prompt.updateReady': 'Update downloaded — launching installer…',
 
   // Dialogs & editor

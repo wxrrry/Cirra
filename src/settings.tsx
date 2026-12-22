@@ -260,6 +260,7 @@ export function Preferences() {
                 {checking ? tr('set.checkingUpdates') : tr('set.checkUpdates')}
                 <small>v{appVersion}</small>
               </button>
+              {ui.system?.platform==='win32' && appVersion==='2.1.1' && <small>{tr('set.unsignedBuild')}</small>}
             </>
           )}
           <Checkbox name="restore" label={tr('set.restore')} />

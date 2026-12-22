@@ -4,6 +4,8 @@
 
 # Cirra
 
+**Windows 2.1.1 is unsigned.** [Windows warnings and Google sign-in](docs/windows-trust.md).
+
 A desktop browser with a sky drawn from characters and separate Spaces for the different things you do online. Keep a project open in Work and switch to Personal for the evening. Each Space keeps its own tabs, bookmarks, cookies, shortcuts and atmosphere.
 
 ![Cirra Cloudscape with a live ASCII clock](docs/home.png)

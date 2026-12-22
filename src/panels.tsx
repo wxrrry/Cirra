@@ -1,3 +1,4 @@
+import {SignIn,LoginShortcut} from './signin'
 import React, { useEffect, useState } from 'react';
 import {
   X,
@@ -914,7 +915,7 @@ function Menu() {
       <button className="entry" onClick={() => add()}>
         {tr('nav.newTab')}<small>Ctrl / ⌘ + T</small>
       </button>
-      <Private />
+      <Private /><LoginShortcut menu/>
       {active().url && !active().home && (
         <>
           <button
@@ -1187,7 +1188,7 @@ function Brightness() {
 export function Panels() {
   if (!ui.panel) return null;
   const Body = {
-    Import: Transfer,
+    Import: Transfer,SignIn,
     Spaces,
     Appearance,
     Weather,

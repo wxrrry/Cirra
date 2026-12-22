@@ -16,6 +16,12 @@ permissions:
   contents: read
 jobs:
   windows:
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CIRRA_SIGN: ${{ vars.CIRRA_SIGN_WINDOWS == 'true' && startsWith(github.ref, 'refs/tags/v') && github.event_name != 'pull_request' }}
+      CIRRA_PUBLISHER: ${{ vars.CIRRA_PUBLISHER }}
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -30,6 +36,39 @@ jobs:
       - run: cargo test --locked --manifest-path native/Cargo.toml
       - run: npm ci
       - run: npm run package
+      - name: Check release signing policy
+        shell: pwsh
+        env:
+          POLICY: ${{ vars.CIRRA_SIGN_WINDOWS }}
+          REQUESTED: ${{ inputs.tag }}
+        run: |
+          if ($env:POLICY -and $env:POLICY -cnotin @('true','false')) { throw 'Invalid CIRRA_SIGN_WINDOWS' }
+          if ($env:REQUESTED -and ($env:GITHUB_REF -cne "refs/tags/$env:REQUESTED")) { throw 'Dispatch from the same tag as the requested release.' }
+          if ($env:CIRRA_SIGN -eq 'true' -and !$env:CIRRA_PUBLISHER) { throw 'Missing expected certificate subject' }
+      - name: Sign in to Azure with GitHub OIDC
+        if: env.CIRRA_SIGN == 'true'
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign Cirra and Rust worker before archiving
+        if: env.CIRRA_SIGN == 'true'
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
+        with:
+          endpoint: ${{ vars.CIRRA_SIGN_ENDPOINT }}
+          signing-account-name: ${{ vars.CIRRA_SIGN_ACCOUNT }}
+          certificate-profile-name: ${{ vars.CIRRA_SIGN_PROFILE }}
+          files: |
+            ${{ github.workspace }}/release/Cirra/Cirra.exe
+            ${{ github.workspace }}/release/Cirra/resources/cirra-core.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - name: Verify signed payload
+        if: env.CIRRA_SIGN == 'true'
+        shell: pwsh
+        run: ./installer/Verify-Signatures.ps1
       - name: Verify and archive Windows build
         shell: pwsh
         run: |
@@ -66,6 +105,21 @@ jobs:
           Remove-Item $tmpCs -ErrorAction SilentlyContinue
           if (!(Test-Path "artifacts/Cirra-Setup-x64.exe")) { throw "Missing artifacts/Cirra-Setup-x64.exe" }
           Get-Item "artifacts/Cirra-Setup-x64.exe" | Select-Object Name, Length
+      - name: Sign final Windows installer
+        if: env.CIRRA_SIGN == 'true'
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
+        with:
+          endpoint: ${{ vars.CIRRA_SIGN_ENDPOINT }}
+          signing-account-name: ${{ vars.CIRRA_SIGN_ACCOUNT }}
+          certificate-profile-name: ${{ vars.CIRRA_SIGN_PROFILE }}
+          files: ${{ github.workspace }}/artifacts/Cirra-Setup-x64.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - name: Verify Windows publisher and timestamp
+        if: env.CIRRA_SIGN == 'true'
+        shell: pwsh
+        run: ./installer/Verify-Signatures.ps1 -IncludeInstaller
       - uses: actions/upload-artifact@v4
         with:
           name: windows-dist
@@ -127,21 +181,17 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [windows, macos]
-    if: always() && (needs.windows.result == 'success' || needs.macos.result == 'success') && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.tag != ''))
+    needs: windows
+    if: (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.tag != ''))
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         if: needs.windows.result == 'success'
         with:
           name: windows-dist
-          path: dist-assets
-      - uses: actions/download-artifact@v4
-        if: needs.macos.result == 'success'
-        with:
-          name: macos-dist
           path: dist-assets
       - name: Generate SHA256SUMS.txt
         run: |
@@ -167,6 +217,30 @@ jobs:
           echo "Publishing assets to release tag: $TAG"
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-assets/* --repo "${{ github.repository }}" --clobber
+          elif [ "$TAG" = "v2.1.1" ]; then
+            gh release create "$TAG" dist-assets/* --verify-tag --repo "${{ github.repository }}" --title "Cirra 2.1.1 · Windows без подписи / Unsigned" --notes-file docs/release-2.1.1.md
           else
             gh release create "$TAG" dist-assets/* --repo "${{ github.repository }}" --title "Cirra ${TAG#v}" --generate-notes
           fi
+
+  publish-macos:
+    needs: [macos, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-dist
+          path: mac-assets
+      - name: Add macOS files without delaying Windows publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd mac-assets
+          gh release download "$TAG" --repo "${{ github.repository }}" --pattern SHA256SUMS.txt
+          grep -vE '  Cirra-macOS-' SHA256SUMS.txt > checksums.tmp
+          sha256sum *.dmg *.zip >> checksums.tmp
+          mv checksums.tmp SHA256SUMS.txt
+          gh release upload "$TAG" *.dmg *.zip SHA256SUMS.txt --repo "${{ github.repository }}" --clobber
