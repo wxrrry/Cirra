@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api, ui, state, current, id, toast, web, update } from './store';
+import { api, ui, state, current, hydrateFavicons, id, toast, web, update } from './store';
 import { FolderOpen, ArrowUpRight, KeyRound, Copy } from 'lucide-react';
 import { t as tr } from './i18n';
 const message = (err: unknown) => String(err).split('Error: ').pop() || 'Operation failed';
@@ -112,7 +112,7 @@ export function Transfer() {
   }
   async function copyChromeUrl() {
     try {
-      await navigator.clipboard.writeText('chrome://password-manager/settings');
+      await api('copy', 'chrome://password-manager/settings');
       toast(tr('imp.copiedChromeUrl'));
     } catch {
       toast('chrome://password-manager/settings');
@@ -185,6 +185,8 @@ export function Transfer() {
       );
       set(undefined);
       update();
+      void hydrateFavicons(s.links);
+      void hydrateFavicons(s.tabs);
     } catch (e) {
       status(message(e));
     } finally {

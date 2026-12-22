@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, session, powerMonitor, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, session, powerMonitor, shell, clipboard } = require('electron');
 const { randomUUID } = require('node:crypto'),
   fs = require('node:fs'),
   path = require('node:path'),
@@ -261,6 +261,14 @@ ipcMain.handle('cirra', async (event, method, ...args) => {
       return services.weather(method, a, b);
     case 'locate':
       return services.weather('locate');
+    case 'favicon':
+      return services.fetchFavicon(a);
+    case 'copy':
+      if (typeof a === 'string') {
+        clipboard.writeText(a.slice(0, 4096));
+        return true;
+      }
+      return false;
     case 'checkUpdate':
       return services.checkUpdate();
     case 'openExternal':

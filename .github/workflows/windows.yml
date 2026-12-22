@@ -41,21 +41,29 @@ jobs:
           if (Test-Path "branding") {
             Compress-Archive -Path "branding/*" -DestinationPath "artifacts/Cirra-Brand.zip" -Force
           }
-      - name: Build Windows Setup installer
+      - name: Build custom Cirra Windows installer
         shell: pwsh
         run: |
-          node installer/art.cjs
-          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue)?.Source
-          if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
-            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          }
-          if (-not $iscc) {
-            choco install innosetup -y --no-progress
-            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          }
-          if (!(Test-Path $iscc)) { throw "Inno Setup compiler (ISCC.exe) not found" }
+          $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          if (!(Test-Path $csc)) { throw "64-bit C# compiler not found at $csc" }
           $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          & $iscc "/DAppVersion=$ver" "installer/cirra.iss"
+          $src = (Get-Content installer/Program.cs -Raw).Replace('__APP_VERSION__', $ver)
+          $tmpCs = Join-Path $env:RUNNER_TEMP "CirraInstaller.cs"
+          Set-Content -Path $tmpCs -Value $src -Encoding UTF8
+          & $csc /nologo /target:winexe /platform:x64 /optimize+ `
+            /win32icon:assets\icon.ico `
+            /r:System.Windows.Forms.dll `
+            /r:System.Drawing.dll `
+            /r:System.IO.Compression.dll `
+            /r:System.IO.Compression.FileSystem.dll `
+            /r:Microsoft.CSharp.dll `
+            /resource:artifacts\Cirra-Windows-x64.zip,cirra.zip `
+            /resource:assets\icon.ico,logo.ico `
+            /resource:assets\icon.png,logo.png `
+            /out:artifacts\Cirra-Setup-x64.exe `
+            $tmpCs
+          if ($LASTEXITCODE -ne 0) { throw "csc.exe failed with exit code $LASTEXITCODE" }
+          Remove-Item $tmpCs -ErrorAction SilentlyContinue
           if (!(Test-Path "artifacts/Cirra-Setup-x64.exe")) { throw "Missing artifacts/Cirra-Setup-x64.exe" }
           Get-Item "artifacts/Cirra-Setup-x64.exe" | Select-Object Name, Length
       - uses: actions/upload-artifact@v4

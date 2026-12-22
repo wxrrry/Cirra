@@ -1,5 +1,13 @@
 # Changes / Изменения
 
+## 1.5.0
+
+- Fixed **Copy `chrome://password-manager/settings`** button in the Import panel using Electron's native `clipboard.writeText` IPC.
+- Added automatic **favicon hydration** (`fetchFavicon` IPC + `hydrateFavicons`) for imported Top Sites, shortcuts, and open tabs, persisted into the profile.
+- Redesigned the Windows installer (`installer/Program.cs`) modeled on `ESLL-WinHealthAudit`: borderless dark Cirra window, custom toggles, embedded `Cirra-Windows-x64.zip` extraction with background progress bar, automatic Update detection, shortcuts, Windows Uninstall registration, and silent CLI flags (`/S`, `/UPDATE`, `/D=...`).
+
+Исправлена кнопка копирования `chrome://password-manager/settings` в переносе данных (теперь через нативный IPC `clipboard.writeText`). Добавлена автоматическая загрузка **фавиконов** для перенесённых частых сайтов, ярлыков и открытых вкладок (с кэшированием в профиль). Полностью переработан визуальный установщик Windows (`installer/Program.cs`) по образцу `ESLL-WinHealthAudit`: безрамочное тёмное окно в стиле Cirra, кастомные переключатели, плавный прогресс-бар в фоновом потоке, автоопределение установленной версии (режим «Update / Обновить»), ярлыки, регистрация в системе и тихие флаги (`/S`, `/UPDATE`, `/D=...`).
+
 ## 1.4.0
 
 - Automatic 1-click import of Chromium **open tabs** (`Sessions/Tabs_*` / `Session_*`) and **Top Sites** shortcuts for the Home page alongside bookmarks, history, extensions, and settings.

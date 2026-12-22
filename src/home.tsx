@@ -18,6 +18,7 @@ import {
   drag,
   engines,
   go,
+  hydrateFavicons,
   menu,
   modal,
   panel,
@@ -138,6 +139,10 @@ export function Home() {
   const s = current(),
     groups = [...new Set(s.links.map((l) => l.group || '').filter(Boolean))];
   const group = groups.includes(ui.group) ? ui.group : '';
+  useEffect(() => {
+    void hydrateFavicons(s.links);
+    void hydrateFavicons(s.tabs);
+  }, [s.id, s.links.length, s.tabs.length]);
   return (
     <main>
       <Constellation />
@@ -245,7 +250,7 @@ export function Home() {
             {tr('home.atmospheric')}
             <small>
               <i className="dot" />
-              {allThemes()[s.theme]} v1.4
+              {allThemes()[s.theme]} v1.5
             </small>
           </div>
         </button>

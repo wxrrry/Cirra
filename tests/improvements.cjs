@@ -61,6 +61,10 @@ fs.writeFileSync(
 
 let lastHeaders = null;
 const server = http.createServer((req, res) => {
+  if (req.url === '/favicon.ico') {
+    res.writeHead(200, { 'Content-Type': 'image/png' });
+    return res.end(Buffer.from(pngBase64, 'base64'));
+  }
   lastHeaders = req.headers;
   res.writeHead(200, { 'Content-Type': 'text/html' });
   res.end('<title>Headers OK</title>');
@@ -135,6 +139,15 @@ let app;
   const upd = await p.evaluate(() => window.cirra.call('checkUpdate'));
   assert.ok(typeof upd.available === 'boolean' && upd.latestVersion, 'Expected valid update check payload');
   console.log('PASS update check IPC:', upd.currentVersion, '->', upd.latestVersion, 'available=' + upd.available);
+
+  // 6b. Verify native clipboard copy IPC and favicon fetcher IPC
+  const copiedOk = await p.evaluate(() => window.cirra.call('copy', 'chrome://password-manager/settings'));
+  assert.equal(copiedOk, true);
+  const clipText = await app.evaluate(({ clipboard }) => clipboard.readText());
+  assert.equal(clipText, 'chrome://password-manager/settings');
+  const favData = await p.evaluate((u) => window.cirra.call('favicon', u), root + '/headers');
+  assert.ok(favData.startsWith('data:image/png;base64,'), 'Expected PNG data URI favicon');
+  console.log('PASS native clipboard copy IPC & automatic favicon fetcher');
 
   // 7. Verify Chromium History SQLite import & passwords CSV import
   await app.evaluate(({ dialog }, [dir, csv]) => {

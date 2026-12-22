@@ -370,7 +370,7 @@ export function thumb(n: number) {
   return 'url(assets/' + (state.customThemes[n - themes.length]?.base ?? n) + '.webp)';
 }
 export const allThemes = () => themes.concat(state.customThemes.map((t) => t.name));
-export const favicon = (l: Link | Tab) =>
+export const favicon = (l: { url: string; icon?: string }) =>
   l.icon?.startsWith('data:image/')
     ? l.icon
     : defaults.includes(l.icon || '')
@@ -380,3 +380,26 @@ export const favicon = (l: Link | Tab) =>
         : defaults.find((n) => domain(l.url).split('.')[0] === n.toLowerCase())
           ? 'assets/' + defaults.find((n) => domain(l.url).split('.')[0] === n.toLowerCase()) + '.svg'
           : '';
+
+const triedFavicons = new Set<string>();
+export async function hydrateFavicons(items: Array<{ url: string; icon?: string }>) {
+  const targets = items.filter((item) => item.url && !favicon(item) && !triedFavicons.has(item.url));
+  if (!targets.length) return;
+  let changed = false;
+  for (let i = 0; i < targets.length; i += 6) {
+    const batch = targets.slice(i, i + 6);
+    for (const item of batch) triedFavicons.add(item.url);
+    await Promise.all(
+      batch.map(async (item) => {
+        try {
+          const src = await api('favicon', item.url);
+          if (typeof src === 'string' && src.startsWith('data:image/')) {
+            item.icon = src;
+            changed = true;
+          }
+        } catch {}
+      }),
+    );
+  }
+  if (changed) update();
+}

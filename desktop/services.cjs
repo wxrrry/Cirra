@@ -735,6 +735,39 @@ async function bookmarks(ctx, cmd, links) {
   if (filePath) fs.writeFileSync(filePath, await call('export', links));
 }
 
+async function fetchFavicon(rawUrl) {
+  if (!valid(rawUrl)) return '';
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return '';
+  }
+  const origin = parsed.origin;
+  const isLocal = /^(localhost|127\.|\[::1\]|10\.|192\.168\.)/i.test(parsed.hostname);
+  const candidates = isLocal
+    ? [origin + '/favicon.ico']
+    : [
+        'https://www.google.com/s2/favicons?sz=64&domain_url=' + encodeURIComponent(origin),
+        origin + '/favicon.ico',
+      ];
+  for (const url of candidates) {
+    try {
+      const res = await net.fetch(url, {
+        credentials: 'omit',
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) continue;
+      const rawType = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      if (!rawType.startsWith('image/')) continue;
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (!buf.length || buf.length > 24576) continue;
+      return `data:${rawType};base64,${buf.toString('base64')}`;
+    } catch {}
+  }
+  return '';
+}
+
 module.exports = {
   getSession,
   getCleanSession,
@@ -750,5 +783,6 @@ module.exports = {
   weather,
   locate,
   checkUpdate,
+  fetchFavicon,
   bookmarks,
 };
